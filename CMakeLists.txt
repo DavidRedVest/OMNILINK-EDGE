@@ -17,8 +17,8 @@ add_compile_definitions(
 )
 
 # Startup file & Linker script paths
-set(LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/target/linker/STM32H563RIVX_FLASH.ld")
-set(STARTUP_FILE  "${CMAKE_CURRENT_SOURCE_DIR}/target/startup/startup_stm32h563xx.s")
+set(LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/target/linker/STM32H563xx_FLASH.ld")
+set(STARTUP_FILE  "${CMAKE_CURRENT_SOURCE_DIR}/target/startup/startup_stm32h563xx.S")
 
 # Modular subdirectories
 add_subdirectory(drivers)
