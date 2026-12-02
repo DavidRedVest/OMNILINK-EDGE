@@ -1,0 +1,6 @@
+source:  STMicroelectronics stm32h5xx-hal-driver（取自原工程 drivers/hal）
+version: STM32H5 HAL 1.7.0（stm32h5xx_hal.c）
+date:    2026-12-02
+local-modifications:
+  - Inc/stm32h5xx_hal_def.h：注释掉了 #include "Legacy/stm32_hal_legacy.h"（未放入 Inc/Legacy/ 目录）。
+    升级 HAL 时如果放入 Legacy/ 目录，可以恢复为官方原样。

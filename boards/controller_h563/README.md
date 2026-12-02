@@ -37,6 +37,21 @@ HSE = 25 MHz 时的三种可选方案（分频系数需与 RM0481 / CubeMX 时�
 
 ## 3. 移植清单（P1：裸机点灯）
 
+### 3.1 当前状态（2026-12-02）
+
+文件已从原工程放入下表位置，可以编译通过（Debug / Release 均无警告）。以下内容仍是 ST Nucleo 例程的原样，**需要按本板子修改后才能在板子上正常运行**：
+
+| 位置 | 现状 | 需要改成 |
+|---|---|---|
+| `config/stm32h5xx_hal_conf.h` | `HSE_VALUE` = 8 MHz；几乎启用了全部 HAL 模块 | `HSE_VALUE` = `25000000UL`；只启用用到的模块（可选，不影响正确性） |
+| `firmware/controller/app/src/main.c` → `SystemClock_Config()` | `RCC_HSE_BYPASS_DIGITAL`（Nucleo 由 ST-LINK 提供 8 MHz 时钟），PLLM=4、PLLN=250 | 本板是 25 MHz 晶振：`RCC_HSE_ON`；PLL 参数按第 2 节方案 A（M=5、N=96、P=2、Q=10，`RCC_PLL1_VCIRANGE_2`） |
+| `main.c` 主循环 | LED 代码被注释掉了（原来调用 Nucleo 的 BSP） | PC12 的 GPIO 初始化和翻转 |
+| `SystemClock_Config()`、`Error_Handler()` | 在 `main.c` 中 | 建议移到 `src/board.c`，由 `board_init()` 调用（可选） |
+
+不改 `HSE_BYPASS_DIGITAL` 的话，HSE 起振失败，程序会停在 `Error_Handler()` 的死循环里。
+
+### 3.2 文件清单
+
 CMake 会自动编译 `startup/` 下的 `.s` 和 `src/` 下的全部 `.c`，新增文件不需要改 CMake。
 
 | 文件 | 来源 | 需要修改的地方 |

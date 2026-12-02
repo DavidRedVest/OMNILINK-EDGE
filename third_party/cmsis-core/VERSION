@@ -1,0 +1,4 @@
+source:  ARM CMSIS Core(M)（取自原工程 drivers/cmsis/include）
+version: CMSIS Core(M) 5.6（cmsis_version.h）
+files:   只放 STM32H563 需要的 5 个文件：cmsis_compiler.h、cmsis_gcc.h、cmsis_version.h、core_cm33.h、mpu_armv8.h
+date:    2026-12-02

@@ -1,0 +1,4 @@
+source:  STMicroelectronics cmsis-device-h5（取自原工程 drivers/cmsis/device）
+version: STM32H5 CMSIS 1.7.0（stm32h5xx.h）
+files:   只放 Include/ 下的 stm32h5xx.h、stm32h563xx.h、system_stm32h5xx.h
+date:    2026-12-02
