@@ -48,10 +48,13 @@ CMake 会自动编译 `startup/` 下的 `.s` 和 `src/` 下的全部 `.c`，新�
 | `src/stm32h5xx_it.c`、`include/stm32h5xx_it.h` | STM32CubeH5 包中 `Projects/.../Templates/` 例程 | `SysTick_Handler` 中调用 `HAL_IncTick()`；把 `#include "main.h"` 改为 `#include "stm32h5xx_hal.h"`（board 看不到 app 的头文件） |
 | `src/stm32h5xx_hal_msp.c` | 同上 | 同上，去掉 `main.h` |
 | `src/board.c`、`include/board.h` | 自己编写 | 提供 `board_init()`（`HAL_Init()`、时钟配置、LED GPIO 初始化）、`board_led_toggle()` 等接口；`Error_Handler()` 也放在这里 |
+| `src/stm32h5xx_hal_timebase_tim.c` | HAL 的 `Src/stm32h5xx_hal_timebase_tim_template.c` | **P1 不要加**。P3 接入 FreeRTOS 后 SysTick 归 RTOS 使用，HAL 的时基改用一个 TIM，那时再复制过来并改名 |
 | `src/syscalls.c`、`src/sysmem.c` | STM32CubeH5 包中 STM32CubeIDE 例程的 `Src/` 目录 | 一般不改。缺少时链接会出现 `_write/_read/_lseek is not implemented` 警告，不影响运行；以后用 `printf` 重定向到串口时需要 |
 | `firmware/controller/app/src/main.c` | 自己编写 | `board_init()` 后循环调用 `board_led_toggle()` 和 `HAL_Delay(500)` |
 
 验收：LED 按 `HAL_Delay` 节奏闪烁。`HAL_Delay` 依赖 `SysTick_Handler`，所以 LED 能闪就同时证明了中断文件被正确链接。
+
+不需要的文件：`STM32H563xx_RAM.ld`（程序在 RAM 中运行时使用的链接脚本，本工程不用）。
 
 ## 4. 编译与烧录
 

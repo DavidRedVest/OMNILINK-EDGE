@@ -21,6 +21,8 @@ CMake 按下列路径查找文件，缺少时会在配置阶段报错并给出�
 | `cmsis-device-h5/` | STM32H5 器件文件：`Include/`、`Source/` | `STMicroelectronics/cmsis-device-h5` 仓库，或 STM32CubeH5 包中的 `Drivers/CMSIS/Device/ST/STM32H5xx/` | `cmsis-device-h5/Include/stm32h5xx.h` |
 | `stm32h5xx-hal-driver/` | HAL 驱动：`Inc/`、`Src/` | `STMicroelectronics/stm32h5xx-hal-driver` 仓库，或 STM32CubeH5 包中的 `Drivers/STM32H5xx_HAL_Driver/` | `stm32h5xx-hal-driver/Inc/stm32h5xx_hal.h` |
 
+> **CMSIS Core 请复制整个 `Include/` 目录，不要只挑几个文件。** 头文件之间互相包含：`stm32h563xx.h` 包含 `core_cm33.h`；`core_cm33.h` 又包含 `mpu_armv8.h`（注意不是 `mpu_armv7.h`）、`cachel1_armv7.h` 等。F030 还需要 `core_cm0.h`。用不到的头文件不会参与编译，全部放进来没有任何代价。
+
 放好后的结构：
 
 ```text
