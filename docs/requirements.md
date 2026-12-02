@@ -49,7 +49,7 @@
 ## 2. 目标
 
 1. 建立一套**工程化程度高、可长期复用的 STM32 固件模板**，新项目以此为起点。
-2. 在一个仓库中维护中控和传感器的全部固件，共用协议、组件和构建体系。
+2. 中控和传感器**各用一个独立仓库**（D-35）。两个仓库使用相同的模板结构；本仓库只包含中控固件。
 
 ## 3. 需求清单
 
@@ -63,7 +63,7 @@
 | R-04 | 编译产物包括 `.elf`、`.bin`、`.hex`、`.map`，编译后打印各段大小 |
 | R-05 | 导出 `compile_commands.json` |
 | R-06 | 固件内嵌版本信息（由 `git describe` 生成） |
-| R-07 | 同一套构建体系支持多个芯片系列（第一批：STM32H5、STM32F0） |
+| R-07 | 构建体系保留按芯片系列扩展的结构（`cmake/mcu/`、`boards/`），新项目复制模板后只需加入自己的芯片系列和板子 |
 | R-08 | RTOS 可以从 FreeRTOS 切换到 ThreadX，切换时不改构建体系的结构 |
 
 ### 3.2 代码组织
@@ -145,16 +145,15 @@ OMNILINK-EDGE/
 ├── cmake/
 │   ├── toolchain/arm-none-eabi-gcc.cmake   # 只负责找编译器，不含 CPU 参数
 │   ├── mcu/
-│   │   ├── stm32h5.cmake                    # Cortex-M33 参数，H5 的 HAL/CMSIS target
-│   │   └── stm32f0.cmake                    # Cortex-M0 参数，F0 的 HAL/CMSIS target
+│   │   └── stm32h5.cmake                    # Cortex-M33 参数，H5 的 HAL/CMSIS target
 │   ├── rtos/
 │   │   ├── freertos.cmake                   # 按内核选择移植层（ARM_CM33_NTZ / ARM_CM0）
 │   │   └── threadx.cmake
 │   └── firmware.cmake                       # add_firmware()：bin/hex/size/map/flash/pkg
 ├── third_party/                             # 只读厂商代码；每个目录附 VERSION 文件
-│   ├── CMSIS_6/
-│   ├── cmsis-device-h5/  cmsis-device-f0/
-│   ├── stm32h5xx-hal-driver/  stm32f0xx-hal-driver/
+│   ├── cmsis-core/
+│   ├── cmsis-device-h5/
+│   ├── stm32h5xx-hal-driver/
 │   ├── FreeRTOS-Kernel/
 │   ├── threadx/                             # 迁移阶段加入
 │   └── usbx/
@@ -166,17 +165,10 @@ OMNILINK-EDGE/
 │   │   ├── startup/
 │   │   ├── include/board.h
 │   │   └── src/                 # clock、it、msp、bsp_led、bsp_rs485、bsp_usb、bsp_flash…
-│   └── sensor_f030/
-│       └── …                    # 结构同上
 ├── firmware/
-│   ├── controller/
-│   │   ├── bootloader/
-│   │   └── app/
-│   └── sensor/
+│   └── controller/
 │       ├── bootloader/
 │       └── app/
-│           ├── common/          # 所有传感器类型共用的部分
-│           └── sensors/         # 各传感器类型的采集代码（组织方式见 Q-12）
 ├── components/                  # 与硬件无关、可主机测试
 │   ├── ringbuffer/
 │   ├── crc/
@@ -192,14 +184,24 @@ OMNILINK-EDGE/
 └── docs/
 ```
 
-### 4.3 一个构建目录对应一块板子
+### 4.3 两个仓库之间的共享代码（D-35）
+
+中控（主站）和传感器（从站）必须使用**完全一致**的以下定义，否则通信或升级会失败：
+
+- Modbus 帧编解码与 CRC16；
+- 升级用的自定义功能码、寄存器地址表；
+- 升级包头和镜像头格式、CRC32 算法。
+
+处理方式：这部分代码以本仓库（中控）为准，放在 `components/` 中；传感器仓库复制一份使用。协议头文件中定义 `PROTOCOL_VERSION`，传感器在寄存器中提供自己的协议版本，中控通信和升级前先检查，不一致就拒绝并报告上位机。以后如果同步变得频繁，再把这部分抽成一个独立的小仓库，用 git submodule 引入两边。
+
+### 4.4 一个构建目录对应一块板子
 
 - 每次配置只选一块板子：`cmake --preset controller-debug` 或 `cmake --preset sensor-debug`；
 - 一个构建目录编译该板子的全部镜像；
 - CPU 参数挂在 target 上，不用全局的 `add_compile_options`；
 - RTOS 通过缓存变量 `RTOS=freertos|threadx` 选择。
 
-### 4.4 依赖关系
+### 4.5 依赖关系
 
 ```text
 firmware/<产品>/<镜像>  ──►  board.h (boards/<板名>)  ──►  hal  ──►  cmsis
@@ -309,6 +311,8 @@ NVIC_SystemReset();                     // 复位，由上面的快速路径跳�
 ---
 
 ## 6. 传感器（STM32F030CCT6）
+
+> 传感器固件在独立仓库中实现（D-35）。本节保留的是系统层面的设计约定，传感器仓库应遵循。
 
 ### 6.1 Cortex-M0 没有 VTOR
 
@@ -443,7 +447,7 @@ ctest --preset host-test                                    # 主机单元测试
 | 阶段 | 内容 | 验收标准 |
 |---|---|---|
 | P1 | 构建体系与目录结构（Claude 完成，已用模拟文件验证）；HAL 移植与裸机点灯（用户完成，清单见 `boards/controller_h563/README.md`） | 中控板 LED 按 `HAL_Delay` 闪烁 |
-| P2 | 加入 F0 系列、传感器 board、传感器 app 点灯 | 同一套构建体系编译、烧录两种板子 |
+| P2 | （移到传感器仓库）复制本仓库模板，加入 F0 系列和传感器板 | 传感器仓库独立完成编译、烧录 |
 | P3 | 两种板子接入 FreeRTOS | 多任务运行 |
 | P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 |
 | P5 | 两种板子的 bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、三种传感器 app、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动；传感器 bootloader 能跳转到 app |
@@ -494,7 +498,7 @@ ctest --preset host-test                                    # 主机单元测试
 | D-11 | 2026-12-02 | 签名与防回滚暂缓，包头预留字段 | 用户决定 | 已确定 |
 | D-12 | 2026-12-02 | 传感器固件先完整接收、校验，再转发 | USB 与 RS485 速率差异大 | 提议 |
 | D-13 | 2026-12-02 | 双备份纯软件实现，不用 Bank Swap | 用户要求尽量不用复杂的硬件功能 | 已确定 |
-| D-14 | 2026-12-02 | 传感器（F030）也在本仓库维护；传感器不做备份，bootloader 直接覆盖 | 用户决定 | 已确定 |
+| D-14 | 2026-12-02 | ~~传感器（F030）也在本仓库维护~~；传感器不做备份，bootloader 直接覆盖 | 用户决定 | 已确定（仓库部分由 D-35 取代） |
 | D-15 | 2026-12-02 | 辅助脚本使用 Python 3，只用标准库 | 用户允许 | 已确定 |
 | D-16 | 2026-12-02 | USB 采用 CDC 虚拟串口 | 各平台免驱 | 已确定 |
 | D-17 | 2026-12-02 | 自研轻量 Modbus RTU 协议栈替代 libmodbus，升级用自定义功能码 | libmodbus 不适合单片机 | 已确定（细节待讨论） |
@@ -514,6 +518,7 @@ ctest --preset host-test                                    # 主机单元测试
 | D-32 | 2026-12-02 | 传感器类型和 ID 暂时写死在代码中，不做可配置 | 这些功能不重要，先不投入时间 | 已确定（ID 的存放位置见 Q-23） |
 | D-33 | 2026-12-02 | 中控时钟：USB 48 MHz 由 PLL1Q / PLL3Q / HSI48 提供，不强制 CPU 降频；推荐单 PLL 方案（SYSCLK 240 MHz，PLL1Q 48 MHz） | USB 时钟源可独立选择；单 PLL 最简单，且两路时钟都由晶振精确分频 | 提议（用户移植时核对） |
 | D-34 | 2026-12-02 | P1 阶段 app 直接链接到 Flash 起始地址（`APP_STANDALONE=ON`），P5 阶段改为 A/B 链接 | 先跑通最小系统 | 已确定 |
+| D-35 | 2026-12-02 | 中控和传感器拆分为两个独立仓库，使用相同的模板结构；本仓库只含中控；共享的协议代码以本仓库为准，传感器仓库复制，并通过协议版本号检查一致性 | 用户认为放在一起太乱、没有必要；两种芯片之间可共享的只有协议部分 | 已确定 |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -527,3 +532,4 @@ ctest --preset host-test                                    # 主机单元测试
 | 2026-12-02 | 解释 A/B 必须链接两次的原因（5.2）；取消试运行和自动回滚，保留 CRC 校验和槽位兜底；bootloader 使用 RTOS 及快速跳转路径（5.6）；三种传感器用宏区分（6.4）；手动分配 ID（6.5）；RTOS 改为先用 FreeRTOS，USB 协议栈重新讨论；记录 D-27 ~ D-31 |
 | 2026-12-02 | USB 确定为 USBX + FreeRTOS（用户已有移植）；传感器类型和 ID 暂时写死在代码里，并记录 ID 写死带来的升级副作用（6.5）；记录 D-32 |
 | 2026-12-02 | 记录中控板硬件信息（1.3）；P1 构建体系完成；记录 D-33（USB 时钟方案）、D-34 |
+| 2026-12-02 | 中控与传感器拆分为两个仓库（D-35）：删除本仓库中的传感器目录，新增 4.3 共享代码处理方式，P2 移到传感器仓库 |

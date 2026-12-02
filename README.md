@@ -1,6 +1,6 @@
 # OMNILINK-EDGE
 
-中控（STM32H563）与传感器（STM32F030）固件工程，基于 CMake + Arm GNU Toolchain，支持 macOS / Linux / Windows。
+中控（STM32H563）固件工程（传感器固件在独立仓库中），基于 CMake + Arm GNU Toolchain，支持 macOS / Linux / Windows。
 
 需求、架构与决策记录见 [docs/requirements.md](docs/requirements.md)。
 
