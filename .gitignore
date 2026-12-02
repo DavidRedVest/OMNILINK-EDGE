@@ -1,0 +1,36 @@
+# Build directories
+build/
+bin/
+out/
+.cache/
+
+# CMake generated files
+CMakeUserPresets.json
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# Toolchain compiled artifacts
+*.elf
+*.hex
+*.bin
+*.map
+*.o
+*.obj
+*.d
+*.a
+
+# IDE & Editor files
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
