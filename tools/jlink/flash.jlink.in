@@ -1,0 +1,7 @@
+r
+h
+loadbin @JLINK_BIN@,@JLINK_ADDR@
+verifybin @JLINK_BIN@,@JLINK_ADDR@
+r
+g
+qc

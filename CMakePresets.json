@@ -1,0 +1,32 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "${sourceDir}/cmake/toolchain/arm-none-eabi-gcc.cmake",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "controller-debug",
+      "displayName": "Controller (STM32H563) Debug",
+      "inherits": "base",
+      "cacheVariables": { "BOARD": "controller_h563", "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "controller-release",
+      "displayName": "Controller (STM32H563) Release",
+      "inherits": "base",
+      "cacheVariables": { "BOARD": "controller_h563", "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "controller-debug",   "configurePreset": "controller-debug" },
+    { "name": "controller-release", "configurePreset": "controller-release" }
+  ]
+}
