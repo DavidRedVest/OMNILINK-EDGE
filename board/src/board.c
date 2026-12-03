@@ -3,8 +3,12 @@
 
 #include "stm32h5xx_hal.h"
 
+#include "bsp_led.h"
+#include "spi_lcd.h"
+#include "draw.h"
+#include "bsp_lcd.h"
+
 static void SystemClock_Config(void);
-static void Error_Handler(void);
 
 void board_init(void)
 {
@@ -16,6 +20,14 @@ void board_init(void)
     /*.preipherals init */
     bsp_led_init();
 
+    bsp_lcd_init();
+
+    //init lcd function
+    LCD_Init(1);
+    Draw_Init();
+    Draw_Clear(0);
+    //test lcd
+    bsp_test_lcd();
 }
 
 void board_delay(uint32_t time_ms)
@@ -75,7 +87,7 @@ static void SystemClock_Config(void)
     Error_Handler();
   }
 }
-static void Error_Handler(void)
+void Error_Handler(void)
 {
   /* User may add here some code to deal with this error */
   while(1)

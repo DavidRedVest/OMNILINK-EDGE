@@ -7,5 +7,6 @@
 
 void board_init(void);
 void board_delay(uint32_t time_ms);
+void Error_Handler(void);
 
 #endif
