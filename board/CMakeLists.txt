@@ -10,6 +10,7 @@ file(GLOB BOARD_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/startup/*.S"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/lcd/*.c"       # ← 新增：编译 board/lcd/ 下所有 .c
+    "${CMAKE_CURRENT_SOURCE_DIR}/uart/*.c"
 )
 if(NOT BOARD_SOURCES)
     message(FATAL_ERROR "未找到板级代码：${CMAKE_CURRENT_SOURCE_DIR}/startup 或 src")
@@ -17,9 +18,13 @@ endif()
 
 add_library(board OBJECT ${BOARD_SOURCES})
 
-target_include_directories(board PUBLIC
+target_include_directories(board 
+PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"   # 对外仅暴露 board.h / bsp_*.h
-    "${CMAKE_CURRENT_SOURCE_DIR}/lcd"           # ← 新增：让 app 和 lcd 内部都能找到头文件
+    "${CMAKE_CURRENT_SOURCE_DIR}/lcd"          # ← 新增：让 app 和 lcd 内部都能找到头文件
+    "${CMAKE_CURRENT_SOURCE_DIR}/uart"
+PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"       # board_handles.h 头文件,仅src内部可见,app不可见
 )
 
 target_compile_options(board PRIVATE

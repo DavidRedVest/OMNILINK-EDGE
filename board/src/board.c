@@ -7,6 +7,9 @@
 #include "spi_lcd.h"
 #include "draw.h"
 #include "bsp_lcd.h"
+#include "bsp_uart.h"
+#include "gpdma.h"
+#include "board_handles.h" 
 
 static void SystemClock_Config(void);
 
@@ -28,6 +31,11 @@ void board_init(void)
     Draw_Clear(0);
     //test lcd
     bsp_test_lcd();
+
+    //uart dma init
+    MX_GPDMA1_Init();
+    MX_USART2_UART_Init();
+    MX_UART4_Init();
 }
 
 void board_delay(uint32_t time_ms)
@@ -35,6 +43,27 @@ void board_delay(uint32_t time_ms)
     HAL_Delay(time_ms);
 }
 
+void board_led_on(void)
+{
+  bsp_led_on();
+}
+void board_led_off(void)
+{
+  bsp_led_off();
+}
+void board_led_toggle(void)
+{
+  bsp_led_toggle();
+}
+
+void board_uart2_dma_sendbyte(uint8_t *c)
+{
+  HAL_UART_Transmit_DMA(&huart2, c, 1);
+}
+void board_uart4_dma_sendbyte(uint8_t *c)
+{
+  HAL_UART_Transmit_DMA(&huart4, c, 1);
+}
 
 
 static void SystemClock_Config(void)

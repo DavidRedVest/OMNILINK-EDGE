@@ -2,11 +2,17 @@
 #define BOARD_H_
 
 #include <stdint.h>
-#include "bsp_led.h"
+//#include "rtthread.h"
 
+void rt_kprintf(const char *fmt, ...);
 
 void board_init(void);
 void board_delay(uint32_t time_ms);
 void Error_Handler(void);
 
+void board_led_on(void);
+void board_led_off(void);
+void board_led_toggle(void);
+void board_uart2_dma_sendbyte(uint8_t *c);
+void board_uart4_dma_sendbyte(uint8_t *c);
 #endif

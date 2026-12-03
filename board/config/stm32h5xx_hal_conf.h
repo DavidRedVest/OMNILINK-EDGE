@@ -467,8 +467,9 @@ void assert_failed(uint8_t *file, uint32_t line);
 #define assert_param(expr) ((void)0U)
 #endif /* USE_FULL_ASSERT */
 
-//new add define
-extern SPI_HandleTypeDef hspi2;
+
+
+//extern TIM_HandleTypeDef htim6;
 
 #ifdef __cplusplus
 }

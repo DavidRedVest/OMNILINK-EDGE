@@ -29,7 +29,7 @@
 //#include "spi.h"
 #include "bsp_lcd.h"
 #include "stm32h5xx_hal.h"
-
+#include "board_handles.h" 
 
 #define SPI_CS_Pin GPIO_PIN_11
 #define SPI_CS_GPIO_Port GPIOD
