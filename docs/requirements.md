@@ -136,51 +136,45 @@
 
 CubeMX 的 `Core/` 把两类代码放在一起：换板子时要改的（`hal_conf.h`、时钟、中断、MSP、链接脚本、启动文件）和换产品时要改的（`main.c`、业务逻辑）。本模板把前者放进 `boards/<板名>/`，后者放进 `firmware/<产品>/<镜像>/`。
 
-### 4.2 目录结构（草案）
+### 4.2 目录结构
+
+> 经 D-35（中控与传感器拆分为独立仓库）与 D-37（扁平标准 `CMakeLists.txt` 精简），每个仓库只对应一块板子，目录扁平且全部采用标准 `CMakeLists.txt`，不再设置 `boards/<板名>/`、`firmware/<产品>/`、`cmake/mcu/` 和 `hal_config` 反向注入。
 
 ```text
 OMNILINK-EDGE/
-├── CMakeLists.txt
-├── CMakePresets.json
+├── CMakeLists.txt                   # 总入口：芯片参数、Flash 分区表、编译选项、加载子模块
+├── CMakePresets.json                # debug / release（后续加 host-test）
 ├── cmake/
-│   ├── toolchain/arm-none-eabi-gcc.cmake   # 只负责找编译器，不含 CPU 参数
-│   ├── mcu/
-│   │   └── stm32h5.cmake                    # Cortex-M33 参数，H5 的 HAL/CMSIS target
-│   ├── rtos/
-│   │   ├── freertos.cmake                   # 按内核选择移植层（ARM_CM33_NTZ / ARM_CM0）
-│   │   └── threadx.cmake
-│   └── firmware.cmake                       # add_firmware()：bin/hex/size/map/flash/pkg
-├── third_party/                             # 只读厂商代码；每个目录附 VERSION 文件
+│   ├── toolchain.cmake              # 通用 arm-none-eabi-gcc 工具链（不含 CPU 参数）
+│   └── firmware.cmake               # add_firmware()：.ld/bin/hex/size/map/flash
+├── third_party/                     # 只读厂商代码；每个目录附 VERSION 文件
+│   ├── CMakeLists.txt               # 定义 stm32_hal（以及后续 freertos / threadx / usbx）
 │   ├── cmsis-core/
 │   ├── cmsis-device-h5/
-│   ├── stm32h5xx-hal-driver/
-│   ├── FreeRTOS-Kernel/
-│   ├── threadx/                             # 迁移阶段加入
-│   └── usbx/
-├── boards/
-│   ├── controller_h563/
-│   │   ├── board.cmake          # MCU、宏定义、Flash 分区、J-Link 器件名
-│   │   ├── config/              # stm32h5xx_hal_conf.h、FreeRTOSConfig.h、ux_user.h
-│   │   ├── linker/              # 链接脚本模板（分区由 CMake 填入）
-│   │   ├── startup/
-│   │   ├── include/board.h
-│   │   └── src/                 # clock、it、msp、bsp_led、bsp_rs485、bsp_usb、bsp_flash…
-├── firmware/
-│   └── controller/
-│       ├── bootloader/
-│       └── app/
-├── components/                  # 与硬件无关、可主机测试
+│   └── stm32h5xx-hal-driver/
+├── board/                           # 板级代码（时钟、中断、MSP、外设 BSP）
+│   ├── CMakeLists.txt               # 定义 board OBJECT 库
+│   ├── config/                      # stm32h5xx_hal_conf.h（后续 FreeRTOSConfig.h、ux_user.h）
+│   ├── linker/                      # 链接脚本模板（分区由 CMake 填入）
+│   ├── startup/
+│   ├── include/                     # board.h、bsp_led.h、stm32h5xx_it.h…
+│   └── src/                         # board.c、bsp_led.c、system、it、msp…
+├── app/
+│   ├── CMakeLists.txt
+│   └── src/
+├── bootloader/                      # P5 阶段启用
+├── components/                      # 与硬件无关、可主机测试
 │   ├── ringbuffer/
 │   ├── crc/
-│   ├── modbus/                  # 自研 Modbus RTU（主站 + 从站）
-│   ├── fwpkg/                   # 升级包/镜像头格式（固件与 Python 脚本共用一份定义）
-│   ├── bootctl/                 # A/B 槽位选择与镜像校验
-│   └── kvconfig/                # 掉电安全的配置区（追加记录式）
-├── tests/                       # 主机单元测试（ctest）
+│   ├── modbus/                      # 自研 Modbus RTU（主站 + 从站）
+│   ├── fwpkg/                       # 升级包/镜像头格式（固件与 Python 脚本共用一份定义）
+│   ├── bootctl/                     # A/B 槽位选择与镜像校验
+│   └── kvconfig/                    # 掉电安全的配置区（追加记录式）
+├── tests/                           # 主机单元测试（ctest）
 ├── tools/
-│   ├── jlink/                   # J-Link 脚本模板
-│   ├── fw_merge.py              # 生成 factory.hex
-│   └── fw_pack.py               # 生成 .pkg、填写镜像头 CRC
+│   ├── jlink/                       # J-Link 脚本模板
+│   ├── fw_merge.py                  # 生成 factory.hex
+│   └── fw_pack.py                   # 生成 .pkg、填写镜像头 CRC
 └── docs/
 ```
 
@@ -430,15 +424,15 @@ RS485 上的 Modbus RTU 靠 3.5 字符的静默时间分帧。USB CDC 没有这�
 ## 9. 构建与烧录
 
 ```sh
-cmake --preset controller-debug
-cmake --build --preset controller-debug                     # 编译中控全部镜像
-cmake --build --preset controller-debug --target flash-all  # 烧录
-cmake --build --preset controller-debug --target factory    # 生成 factory.hex
-cmake --build --preset controller-debug --target pkg        # 生成升级包
-ctest --preset host-test                                    # 主机单元测试
+cmake --preset debug
+cmake --build --preset debug                     # 编译全部镜像
+cmake --build --preset debug --target flash-app  # 烧录 app（P5 阶段补齐 flash-boot / flash-all）
+cmake --build --preset debug --target factory    # 生成 factory.hex（P5）
+cmake --build --preset debug --target pkg        # 生成升级包（P5）
+ctest --preset host-test                         # 主机单元测试（P4）
 ```
 
-传感器板子把 `controller` 换成 `sensor` 即可。
+Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使用完全相同的命令。
 
 ---
 
@@ -520,6 +514,7 @@ ctest --preset host-test                                    # 主机单元测试
 | D-34 | 2026-12-02 | P1 阶段 app 直接链接到 Flash 起始地址（`APP_STANDALONE=ON`），P5 阶段改为 A/B 链接 | 先跑通最小系统 | 已确定 |
 | D-35 | 2026-12-02 | 中控和传感器拆分为两个独立仓库，使用相同的模板结构；本仓库只含中控；共享的协议代码以本仓库为准，传感器仓库复制，并通过协议版本号检查一致性 | 用户认为放在一起太乱、没有必要；两种芯片之间可共享的只有协议部分 | 已确定 |
 | D-36 | 2026-12-02 | CMSIS Core 只放 H563 需要的 5 个原版文件（`cmsis_compiler.h`、`cmsis_gcc.h`、`cmsis_version.h`、`core_cm33.h`、`mpu_armv8.h`），不用自写的 `core_cm33.h` 包装 `core_armv8mml.h` | 两种方法都实测可编译；原版文件不需要自写代码，符合 third_party 只放官方文件的约定 | 已确定 |
+| D-37 | 2026-12-03 | 精简重构为扁平标准 `CMakeLists.txt` 模板：目录收拢为 `board/`、`app/`、`bootloader/`、`third_party/`，每个模块使用标准 `CMakeLists.txt`；取消 `boards/<板名>/`、`firmware/<产品>/`、`cmake/mcu/` 及 `hal_config` 反向注入；预设统一为 `debug` / `release` | 拆仓（D-35）后每仓仅对应一块板子，原多板子/多芯片间接层过重、理解成本高；扁平标准结构更适合作为新项目模板复用 | 已确定（取代 D-05、D-19 中多板子切换部分） |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -535,3 +530,4 @@ ctest --preset host-test                                    # 主机单元测试
 | 2026-12-02 | 记录中控板硬件信息（1.3）；P1 构建体系完成；记录 D-33（USB 时钟方案）、D-34 |
 | 2026-12-02 | 中控与传感器拆分为两个仓库（D-35）：删除本仓库中的传感器目录，新增 4.3 共享代码处理方式，P2 移到传感器仓库 |
 | 2026-12-02 | 原工程的 HAL、CMSIS、启动文件、链接脚本、配置与中断文件、main 放入新结构，实测编译通过；记录 D-36 |
+| 2026-12-03 | 完成 P1 实板 240 MHz/USB 48 MHz 时钟与 PC12 LED 闪烁验收；精简重构为扁平标准 `CMakeLists.txt` 模板（`board/`、`app/`、`bootloader/`、`debug`/`release` 预设），优化 `size` 输出格式；记录 D-37 |

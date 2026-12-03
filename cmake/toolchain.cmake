@@ -1,20 +1,15 @@
-# Arm GNU Toolchain (arm-none-eabi-gcc) cross-compilation toolchain file.
+# Arm GNU Toolchain (arm-none-eabi-gcc) 通用交叉编译工具链配置
 #
-# 只负责找到编译器和工具，不包含任何 CPU 参数（CPU 参数在 cmake/mcu/*.cmake 中按芯片系列设置）。
-#
-# 查找顺序：
-#   1. CMake 缓存变量 ARM_TOOLCHAIN_DIR（-DARM_TOOLCHAIN_DIR=...）
-#   2. 环境变量 ARM_TOOLCHAIN_DIR
-#   3. 系统 PATH
-# ARM_TOOLCHAIN_DIR 指向工具链根目录（其下有 bin/arm-none-eabi-gcc）。
+# 只负责定位编译器与二进制工具，不含具体 CPU 参数（所有 Cortex-M 芯片共用）。
+# 查找顺序：1. -DARM_TOOLCHAIN_DIR=...  2. 环境变量 ARM_TOOLCHAIN_DIR  3. 系统 PATH
 
-set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_NAME      Generic)
 set(CMAKE_SYSTEM_PROCESSOR arm)
 
 if(NOT ARM_TOOLCHAIN_DIR AND DEFINED ENV{ARM_TOOLCHAIN_DIR})
     set(ARM_TOOLCHAIN_DIR "$ENV{ARM_TOOLCHAIN_DIR}")
 endif()
-set(ARM_TOOLCHAIN_DIR "${ARM_TOOLCHAIN_DIR}" CACHE PATH "Arm GNU Toolchain root directory (optional, PATH is used otherwise)")
+set(ARM_TOOLCHAIN_DIR "${ARM_TOOLCHAIN_DIR}" CACHE PATH "Arm GNU Toolchain root directory (optional)")
 
 set(_arm_hints "")
 if(ARM_TOOLCHAIN_DIR)
@@ -31,10 +26,10 @@ set(CMAKE_ASM_COMPILER "${ARM_GCC}")
 set(CMAKE_OBJCOPY      "${ARM_OBJCOPY}" CACHE FILEPATH "objcopy" FORCE)
 set(CMAKE_SIZE         "${ARM_SIZE}"    CACHE FILEPATH "size"    FORCE)
 
-# 裸机没有可运行的可执行文件，编译器检测只编译成静态库
+# 裸机无法在宿主机运行可执行程序，编译器自检只编译为静态库
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
-# 只在工具链目录中查找库和头文件，程序仍从主机查找
+# 查找外部程序走宿主机，查找库和头文件只走交叉工具链
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

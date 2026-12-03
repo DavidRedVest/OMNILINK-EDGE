@@ -20,6 +20,6 @@ int main(void)
   while (1)
   {
     bsp_led_toggle();
-    board_delay(1000);
+    board_delay(500);
   }
 }

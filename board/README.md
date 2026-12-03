@@ -74,11 +74,11 @@ CMake 会自动编译 `startup/` 下的 `.s` 和 `src/` 下的全部 `.c`，新�
 ## 4. 编译与烧录
 
 ```sh
-cmake --preset controller-debug
-cmake --build --preset controller-debug                      # 输出到 build/controller-debug/out/
-cmake --build --preset controller-debug --target flash-app   # J-Link 烧录 app.bin
+cmake --preset debug
+cmake --build --preset debug                      # 输出到 build/debug/out/
+cmake --build --preset debug --target flash-app   # J-Link 烧录 app.bin
 ```
 
 ## 5. Flash 分区
 
-定义在 `board.cmake`（全工程唯一定义处），说明见 `docs/requirements.md` 5.3 节。P1 阶段没有 bootloader，app 直接链接到 `0x0800_0000`（`APP_STANDALONE=ON`）。
+定义在根目录 `CMakeLists.txt`（全工程唯一定义处），说明见 `docs/requirements.md` 5.3 节。P1 阶段没有 bootloader，app 直接链接到 `0x0800_0000`。
