@@ -3,7 +3,8 @@
 > 本文档是工程的需求、架构方案与决策记录。每次方案调整都要更新本文档，并在文末「决策记录」或「变更记录」中留痕。
 
 - 创建日期：2026-12-02
-- 状态：方案讨论中（尚未开始实施）
+- 最后更新：2026-12-04
+- 状态：实施中 — P1（模板重构 + 裸机时钟/LED/LCD/串口 GPDMA/打印）已完成并实板验证，**下一阶段进入 P3（FreeRTOS 移植）**
 
 ---
 
@@ -40,11 +41,12 @@
 
 | 项 | 内容 |
 |---|---|
-| 外部晶振 | 25 MHz |
-| LED | PC12 |
-| USART2 | TX = PA2，RX = PA3 |
-| UART4 | TX = PA0，RX = PA1 |
-| USB | 需要 USB FS 设备，时钟 48 MHz；时钟方案见 `boards/controller_h563/README.md` 第 2 节 |
+| 外部晶振 | 25 MHz（单 PLL 方案：SYSCLK = 240 MHz，PLL1Q = 48 MHz，已实板验证） |
+| LED | PC12（低电平点亮，已验证） |
+| LCD（SPI2） | MOSI = PC1，MISO = PC2，SCK = PB10（AF5，时钟源 PLL1Q）；控制脚 CS = PD11，RS = PD12，RESET = PB4，PWM/背光 = PB11（已验证） |
+| USART2 | TX = PA2，RX = PA3（AF7，115200 8N1，GPDMA1 Ch0 TX / Ch2 RX；当前 `rt_kprintf` 输出到 USART2） |
+| UART4 | TX = PA0，RX = PA1（AF8，115200 8N1，GPDMA1 Ch3 TX / Ch1 RX） |
+| USB | USB FS 设备（DM = PA11，DP = PA12），时钟 48 MHz 由 PLL1Q 提供；详见 `board/README.md` 第 2 节 |
 
 ## 2. 目标
 
@@ -438,17 +440,17 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 
 ## 10. 实施阶段
 
-| 阶段 | 内容 | 验收标准 |
-|---|---|---|
-| P1 | 构建体系与目录结构（Claude 完成，已用模拟文件验证）；HAL 移植与裸机点灯（用户完成，清单见 `boards/controller_h563/README.md`） | 中控板 LED 按 `HAL_Delay` 闪烁 |
-| P2 | （移到传感器仓库）复制本仓库模板，加入 F0 系列和传感器板 | 传感器仓库独立完成编译、烧录 |
-| P3 | 两种板子接入 FreeRTOS | 多任务运行 |
-| P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 |
-| P5 | 两种板子的 bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、三种传感器 app、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动；传感器 bootloader 能跳转到 app |
-| P6 | 自研 Modbus 协议栈、RS485 驱动 | 中控与传感器能正常读写寄存器 |
-| P7 | USB CDC、中控自身升级 | 上位机下发后完成 A/B 切换；升级中断电测试通过 |
-| P8 | 传感器固件转发与升级、类型检查、总线扫描 | 上位机经中控按 ID 升级传感器 |
-| P9 | （待定）迁移到 ThreadX | 是否迁移、何时迁移后续再定 |
+| 阶段 | 内容 | 验收标准 | 当前状态 |
+|---|---|---|---|
+| P1 | 扁平标准 `CMakeLists.txt` 模板重构、240 MHz/USB 48 MHz 时钟、LED、SPI2 LCD、USART2/UART4 GPDMA、`rt_kprintf` + `syscalls.c` | Debug/Release 零警告编译通过，实板烧录与外设验证通过 | **已完成**（`bc1aa48`） |
+| P2 | （移到传感器仓库）复制本仓库模板，加入 F0 系列和传感器板 | 传感器仓库独立完成编译、烧录 | 延后（传感器独立仓库） |
+| P3 | 中控接入 FreeRTOS（Cortex-M33 NTZ 移植层 + TIM6 HAL 时基 + 多任务验证，清单见 `board/README.md` 第 3.3 节） | 多任务正常运行（如 LED + 打印/LCD 任务） | **下一步（待开始）** |
+| P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 | 未开始 |
+| P5 | bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动 | 未开始 |
+| P6 | 自研 Modbus 协议栈、RS485 驱动 | 中控与传感器能正常读写寄存器 | 未开始 |
+| P7 | USB CDC（USBX + FreeRTOS）、中控自身升级 | 上位机下发后完成 A/B 切换；升级中断电测试通过 | 未开始 |
+| P8 | 传感器固件转发与升级、类型检查、总线扫描 | 上位机经中控按 ID 升级传感器 | 未开始 |
+| P9 | （待定）迁移到 ThreadX | 是否迁移、何时迁移后续再定 | 待定 |
 
 ---
 
@@ -515,6 +517,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | D-35 | 2026-12-02 | 中控和传感器拆分为两个独立仓库，使用相同的模板结构；本仓库只含中控；共享的协议代码以本仓库为准，传感器仓库复制，并通过协议版本号检查一致性 | 用户认为放在一起太乱、没有必要；两种芯片之间可共享的只有协议部分 | 已确定 |
 | D-36 | 2026-12-02 | CMSIS Core 只放 H563 需要的 5 个原版文件（`cmsis_compiler.h`、`cmsis_gcc.h`、`cmsis_version.h`、`core_cm33.h`、`mpu_armv8.h`），不用自写的 `core_cm33.h` 包装 `core_armv8mml.h` | 两种方法都实测可编译；原版文件不需要自写代码，符合 third_party 只放官方文件的约定 | 已确定 |
 | D-37 | 2026-12-03 | 精简重构为扁平标准 `CMakeLists.txt` 模板：目录收拢为 `board/`、`app/`、`bootloader/`、`third_party/`，每个模块使用标准 `CMakeLists.txt`；取消 `boards/<板名>/`、`firmware/<产品>/`、`cmake/mcu/` 及 `hal_config` 反向注入；预设统一为 `debug` / `release` | 拆仓（D-35）后每仓仅对应一块板子，原多板子/多芯片间接层过重、理解成本高；扁平标准结构更适合作为新项目模板复用 | 已确定（取代 D-05、D-19 中多板子切换部分） |
+| D-38 | 2026-12-04 | 板级内部 HAL 外设句柄（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`）集中声明在私有头文件 `board/src/board_handles.h`，通过 `board/CMakeLists.txt` 的 `PRIVATE` include 仅对 `board/` 内部可见 | 避免塞进 `stm32h5xx_hal_conf.h` 导致每次新增外设触发全部 120+ HAL 文件重编，同时在编译期阻止 `app/` 直接访问 HAL 句柄（R-13） | 已确定 |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -531,3 +534,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-02 | 中控与传感器拆分为两个仓库（D-35）：删除本仓库中的传感器目录，新增 4.3 共享代码处理方式，P2 移到传感器仓库 |
 | 2026-12-02 | 原工程的 HAL、CMSIS、启动文件、链接脚本、配置与中断文件、main 放入新结构，实测编译通过；记录 D-36 |
 | 2026-12-03 | 完成 P1 实板 240 MHz/USB 48 MHz 时钟与 PC12 LED 闪烁验收；精简重构为扁平标准 `CMakeLists.txt` 模板（`board/`、`app/`、`bootloader/`、`debug`/`release` 预设），优化 `size` 输出格式；记录 D-37 |
+| 2026-12-04 | 集成 SPI2 LCD 驱动（`board/lcd/`）与 USART2/UART4 GPDMA + `rt_kprintf` + `syscalls.c`（`board/uart/`）；抽出板级私有句柄头 `board/src/board_handles.h`（D-38）；Debug/Release 零警告编译通过；更新进度表与 P3（FreeRTOS 移植）交接清单 |
