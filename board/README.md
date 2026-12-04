@@ -39,7 +39,7 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
 
 - [x] 扁平标准 `CMakeLists.txt` 工程模板（`debug` / `release` 预设、零警告编译）
 - [x] 240 MHz 系统时钟 + 48 MHz `PLL1Q` + PC12 LED 闪烁实板验证
-- [x] SPI2 LCD 底层与图形/字库显示（`board/lcd/`；链接脚本 `_Min_Heap_Size` 调整为 `0x2000`）
+- [x] SPI2 LCD 底层与图形/字库显示（`board/lcd/`；**为满足 LCD 汉字显示动态内存需求**，链接脚本 `board/linker/STM32H563xx_FLASH.ld.in` 中 `_Min_Heap_Size` 已由 `0x200` 调整为 `0x2000` / 8 KB）
 - [x] USART2 / UART4 + GPDMA1（Ch0~Ch3）+ `rt_kprintf` + `syscalls.c`（`board/uart/`）
 - [x] 板级私有外设句柄隔离至 `board/src/board_handles.h`（`board/CMakeLists.txt` 设为 `PRIVATE` include，不暴露给 `app/`）
 
@@ -69,7 +69,8 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
    - 取消 `board/src/stm32h5xx_it.c` 中预留的 `TIM6_IRQHandler` 注释，并去掉与 FreeRTOS 冲突的 `SVC_Handler`、`PendSV_Handler`、`SysTick_Handler` 裸机定义。
 4. **验收**：
    - 在 `app/src/main.c` 创建至少 2 个任务（如 LED 闪烁任务 + 串口打印/LCD 状态任务），`debug` / `release` 编译零警告并在实板验证多任务并发运行；
-   - 注意排查 `board_delay()` 在调度器启动前（`HAL_Delay`）与启动后（`vTaskDelay`）的区分，以及 `rt_kprintf` 在多任务下的串口互斥。
+   - 注意排查 `board_delay()` 在调度器启动前（`HAL_Delay`）与启动后（`vTaskDelay`）的区分，以及 `rt_kprintf` 在多任务下的串口互斥；
+   - 注意 LCD 汉字显示使用标准 C 库堆（链接脚本 `_Min_Heap_Size = 0x2000`），与 FreeRTOS `heap_4.c` 独立；多任务下若并发调用 LCD 汉字绘制需加锁保护（或后续由 LVGL 统一管理）。
 
 ## 4. 编译与烧录
 

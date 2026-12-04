@@ -43,7 +43,7 @@
 |---|---|
 | 外部晶振 | 25 MHz（单 PLL 方案：SYSCLK = 240 MHz，PLL1Q = 48 MHz，已实板验证） |
 | LED | PC12（低电平点亮，已验证） |
-| LCD（SPI2） | MOSI = PC1，MISO = PC2，SCK = PB10（AF5，时钟源 PLL1Q）；控制脚 CS = PD11，RS = PD12，RESET = PB4，PWM/背光 = PB11（已验证） |
+| LCD（SPI2） | MOSI = PC1，MISO = PC2，SCK = PB10（AF5，时钟源 PLL1Q）；控制脚 CS = PD11，RS = PD12，RESET = PB4，PWM/背光 = PB11（已验证；为支持汉字显示，链接脚本 `_Min_Heap_Size` 由 `0x200` 调整为 `0x2000`） |
 | USART2 | TX = PA2，RX = PA3（AF7，115200 8N1，GPDMA1 Ch0 TX / Ch2 RX；当前 `rt_kprintf` 输出到 USART2） |
 | UART4 | TX = PA0，RX = PA1（AF8，115200 8N1，GPDMA1 Ch3 TX / Ch1 RX） |
 | USB | USB FS 设备（DM = PA11，DP = PA12），时钟 48 MHz 由 PLL1Q 提供；详见 `board/README.md` 第 2 节 |
@@ -536,3 +536,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-03 | 完成 P1 实板 240 MHz/USB 48 MHz 时钟与 PC12 LED 闪烁验收；精简重构为扁平标准 `CMakeLists.txt` 模板（`board/`、`app/`、`bootloader/`、`debug`/`release` 预设），优化 `size` 输出格式；记录 D-37 |
 | 2026-12-04 | 集成 SPI2 LCD 驱动（`board/lcd/`）与 USART2/UART4 GPDMA + `rt_kprintf` + `syscalls.c`（`board/uart/`）；抽出板级私有句柄头 `board/src/board_handles.h`（D-38）；Debug/Release 零警告编译通过；更新进度表与 P3（FreeRTOS 移植）交接清单 |
 | 2026-12-04 | 取消中控 Flash `STAGE` 暂存区，明确传感器固件仅由中控透传/转发、不暂存中控 Flash，A/B 槽位扩大至各 960 KB；同步更新 `CMakeLists.txt` 分区表并记录 D-39 |
+| 2026-12-04 | 补充记录链接脚本 `_Min_Heap_Size` 由 `0x200` 调大至 `0x2000`（8 KB）的原因（支持 LCD 汉字显示），并在 P3 交接清单中备注 C 库堆与 FreeRTOS `heap_4` 的并发注意事项 |
