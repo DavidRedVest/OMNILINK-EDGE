@@ -98,6 +98,7 @@ void UsageFault_Handler(void)
   }
 }
 
+#if 0
 /**
   * @brief  This function handles SVCall exception.
   * @param  None
@@ -107,17 +108,6 @@ void SVC_Handler(void)
 {
 }
 
-/**
-  * @brief  This function handles Debug Monitor exception.
-  * @param  None
-  * @retval None
-  */
-void DebugMon_Handler(void)
-{
-  while (1)
-  {
-  }
-}
 
 /**
   * @brief  This function handles PendSVC exception.
@@ -131,6 +121,7 @@ void PendSV_Handler(void)
   }
 }
 
+
 /**
   * @brief  This function handles SysTick Handler.
   * @param  None
@@ -138,7 +129,21 @@ void PendSV_Handler(void)
   */
 void SysTick_Handler(void)
 {
-  HAL_IncTick();
+  //HAL_IncTick();
+}
+#endif
+
+
+/**
+  * @brief  This function handles Debug Monitor exception.
+  * @param  None
+  * @retval None
+  */
+void DebugMon_Handler(void)
+{
+  while (1)
+  {
+  }
 }
 
 /******************************************************************************/
@@ -216,18 +221,6 @@ void GPDMA1_Channel3_IRQHandler(void)
   /* USER CODE END GPDMA1_Channel3_IRQn 1 */
 }
 
-#if 0
-void TIM6_IRQHandler(void)
-{
-  /* USER CODE BEGIN TIM6_IRQn 0 */
-
-  /* USER CODE END TIM6_IRQn 0 */
-  HAL_TIM_IRQHandler(&htim6);
-  /* USER CODE BEGIN TIM6_IRQn 1 */
-
-  /* USER CODE END TIM6_IRQn 1 */
-}
-#endif
 
 /**
   * @brief This function handles USART2 global interrupt.
@@ -256,3 +249,16 @@ void UART4_IRQHandler(void)
 
   /* USER CODE END UART4_IRQn 1 */
 }
+
+#if 1
+void TIM6_IRQHandler(void)
+{
+  /* USER CODE BEGIN TIM6_IRQn 0 */
+
+  /* USER CODE END TIM6_IRQn 0 */
+  HAL_TIM_IRQHandler(&htim6);
+  /* USER CODE BEGIN TIM6_IRQn 1 */
+
+  /* USER CODE END TIM6_IRQn 1 */
+}
+#endif

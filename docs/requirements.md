@@ -3,8 +3,8 @@
 > 本文档是工程的需求、架构方案与决策记录。每次方案调整都要更新本文档，并在文末「决策记录」或「变更记录」中留痕。
 
 - 创建日期：2026-12-02
-- 最后更新：2026-12-04
-- 状态：实施中 — P1（模板重构 + 裸机时钟/LED/LCD/串口 GPDMA/打印）已完成并实板验证，**下一阶段进入 P3（FreeRTOS 移植）**
+- 最后更新：2026-12-05
+- 状态：实施中 — P1 已实板验证；**P3（FreeRTOSv202604.01-LTS / Kernel V11.3.1 移植）已完成代码集成与 Debug/Release 零警告编译验证，待实板烧录验证**
 
 ---
 
@@ -150,17 +150,18 @@ OMNILINK-EDGE/
 │   ├── toolchain.cmake              # 通用 arm-none-eabi-gcc 工具链（不含 CPU 参数）
 │   └── firmware.cmake               # add_firmware()：.ld/bin/hex/size/map/flash
 ├── third_party/                     # 只读厂商代码；每个目录附 VERSION 文件
-│   ├── CMakeLists.txt               # 定义 stm32_hal（以及后续 freertos / threadx / usbx）
+│   ├── CMakeLists.txt               # 定义 stm32_hal、freertos（后续加 threadx / usbx）
 │   ├── cmsis-core/
 │   ├── cmsis-device-h5/
-│   └── stm32h5xx-hal-driver/
+│   ├── stm32h5xx-hal-driver/
+│   └── freertos/                    # FreeRTOSv202604.01-LTS（Kernel V11.3.1，ARM_CM33_NTZ + heap_4）
 ├── board/                           # 板级代码（时钟、中断、MSP、外设 BSP）
 │   ├── CMakeLists.txt               # 定义 board OBJECT 库
-│   ├── config/                      # stm32h5xx_hal_conf.h（后续 FreeRTOSConfig.h、ux_user.h）
+│   ├── config/                      # stm32h5xx_hal_conf.h、FreeRTOSConfig.h（后续 ux_user.h）
 │   ├── linker/                      # 链接脚本模板（分区由 CMake 填入）
 │   ├── startup/
 │   ├── include/                     # board.h、bsp_led.h、stm32h5xx_it.h…
-│   └── src/                         # board.c、bsp_led.c、system、it、msp…
+│   └── src/                         # board.c、bsp_led.c、stm32h5xx_hal_timebase_tim.c、system、it、msp…
 ├── app/
 │   ├── CMakeLists.txt
 │   └── src/
@@ -443,7 +444,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 |---|---|---|---|
 | P1 | 扁平标准 `CMakeLists.txt` 模板重构、240 MHz/USB 48 MHz 时钟、LED、SPI2 LCD、USART2/UART4 GPDMA、`rt_kprintf` + `syscalls.c` | Debug/Release 零警告编译通过，实板烧录与外设验证通过 | **已完成**（`bc1aa48`） |
 | P2 | （移到传感器仓库）复制本仓库模板，加入 F0 系列和传感器板 | 传感器仓库独立完成编译、烧录 | 延后（传感器独立仓库） |
-| P3 | 中控接入 FreeRTOS（Cortex-M33 NTZ 移植层 + TIM6 HAL 时基 + 多任务验证，清单见 `board/README.md` 第 3.3 节） | 多任务正常运行（如 LED + 打印/LCD 任务） | **下一步（待开始）** |
+| P3 | 中控接入 FreeRTOS（Cortex-M33 NTZ 移植层 + TIM6 HAL 时基 + 多任务验证，清单见 `board/README.md` 第 3.3 节） | 多任务正常运行（如 LED + 打印/LCD 任务） | **进行中（编译通过，待实板验证）** |
 | P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 | 未开始 |
 | P5 | bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动 | 未开始 |
 | P6 | 自研 Modbus 协议栈、RS485 驱动 | 中控与传感器能正常读写寄存器 | 未开始 |
@@ -518,6 +519,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | D-37 | 2026-12-03 | 精简重构为扁平标准 `CMakeLists.txt` 模板：目录收拢为 `board/`、`app/`、`bootloader/`、`third_party/`，每个模块使用标准 `CMakeLists.txt`；取消 `boards/<板名>/`、`firmware/<产品>/`、`cmake/mcu/` 及 `hal_config` 反向注入；预设统一为 `debug` / `release` | 拆仓（D-35）后每仓仅对应一块板子，原多板子/多芯片间接层过重、理解成本高；扁平标准结构更适合作为新项目模板复用 | 已确定（取代 D-05、D-19 中多板子切换部分） |
 | D-38 | 2026-12-04 | 板级内部 HAL 外设句柄（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`）集中声明在私有头文件 `board/src/board_handles.h`，通过 `board/CMakeLists.txt` 的 `PRIVATE` include 仅对 `board/` 内部可见 | 避免塞进 `stm32h5xx_hal_conf.h` 导致每次新增外设触发全部 120+ HAL 文件重编，同时在编译期阻止 `app/` 直接访问 HAL 句柄（R-13） | 已确定 |
 | D-39 | 2026-12-04 | 取消中控内部 Flash 的 `STAGE` 传感器固件暂存区；中控仅转发传感器固件数据，不在本地处理或存储；原空间并入 A/B 槽位（`SLOT_A`、`SLOT_B` 各 960 KB） | 传感器固件不经过中控处理，无需占中控 Flash；扩大 A/B 槽位也能更好容纳后续 LVGL 界面与字库 | 已确定（取代 D-12、D-22） |
+| D-40 | 2026-12-05 | 路径大小写规则：`third_party/` 保留官方包原始大小写（如 `Include`/`Inc`/`Src`、`portable/GCC/ARM_CM33_NTZ`），自研目录全小写；`CMakeLists.txt` 严格按 Git 索引实际大小写书写 | 避免 macOS 大小写不敏感掩盖 Linux/CI 路径报错（R-02/R-63），同时以后升级厂商库可直接解压覆盖无需改名 | 已确定 |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -537,3 +539,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-04 | 集成 SPI2 LCD 驱动（`board/lcd/`）与 USART2/UART4 GPDMA + `rt_kprintf` + `syscalls.c`（`board/uart/`）；抽出板级私有句柄头 `board/src/board_handles.h`（D-38）；Debug/Release 零警告编译通过；更新进度表与 P3（FreeRTOS 移植）交接清单 |
 | 2026-12-04 | 取消中控 Flash `STAGE` 暂存区，明确传感器固件仅由中控透传/转发、不暂存中控 Flash，A/B 槽位扩大至各 960 KB；同步更新 `CMakeLists.txt` 分区表并记录 D-39 |
 | 2026-12-04 | 补充记录链接脚本 `_Min_Heap_Size` 由 `0x200` 调大至 `0x2000`（8 KB）的原因（支持 LCD 汉字显示），并在 P3 交接清单中备注 C 库堆与 FreeRTOS `heap_4` 的并发注意事项 |
+| 2026-12-05 | 集成 FreeRTOSv202604.01-LTS（Kernel V11.3.1，`ARM_CM33_NTZ/non_secure` + `heap_4.c`，独立静态库 `freertos`）；新增 `board/config/FreeRTOSConfig.h`、迁移 HAL 时基至 TIM6（`board/src/stm32h5xx_hal_timebase_tim.c`）；新增 `app/src/app_freertos.c` 双任务（`LedTask` + `LogTask`）并接入 `main.c`；对齐 `third_party/` 与 `CMakeLists.txt` 的跨平台大小写（D-40）；Debug/Release 零警告编译通过 |

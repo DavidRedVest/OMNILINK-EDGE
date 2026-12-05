@@ -30,7 +30,7 @@ Release 构建将 `debug` 替换为 `release` 即可。
 | `CMakePresets.json` | 统一的 `debug` / `release` 构建预设 |
 | `cmake/toolchain.cmake` | 通用 `arm-none-eabi-gcc` 工具链配置（所有 Cortex-M 芯片共用） |
 | `cmake/firmware.cmake` | `add_firmware()`：从 `.ld.in` 生成链接脚本、编 `.elf`/`.bin`/`.hex`/`.map`、打印大小、生成 J-Link 烧录目标 |
-| `third_party/` | 厂商只读代码（CMSIS、HAL、后续 FreeRTOS / USBX）及 `CMakeLists.txt` |
+| `third_party/` | 厂商只读代码（CMSIS、HAL、FreeRTOS，后续 USBX）及 `CMakeLists.txt` |
 | `board/` | 当前板级硬件抽象：HAL 配置、启动文件、链接脚本模板、时钟、中断、外设 BSP |
 | `app/` | 应用程序源码（只通过 `board.h` 访问硬件） |
 | `bootloader/` | 引导程序（P5 阶段启用） |

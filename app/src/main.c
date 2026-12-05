@@ -1,9 +1,9 @@
-
-
 /* Includes ------------------------------------------------------------------*/
 #include "board.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
-/* Private functions ---------------------------------------------------------*/
+void MX_FREERTOS_Init(void);
 
 /**
   * @brief  Main program
@@ -12,20 +12,13 @@
   */
 int main(void)
 {
-	uint8_t c = 0;
-	float sum = 3.141592654;
-  board_init();
+    board_init();
 
+    MX_FREERTOS_Init();
+    vTaskStartScheduler();
 
-  /* Infinite loop */
-  while (1)
-  {
-    board_led_toggle();
-    
-    //board_uart2_dma_sendbyte(&c);
-    board_uart4_dma_sendbyte(&c);
-    rt_kprintf("UART CNT:%d %lf\r\n",c,sum);
-    board_delay(500);
-    c++;
-  }
+    /* 正常情况下不会执行到这里 */
+    while (1)
+    {
+    }
 }

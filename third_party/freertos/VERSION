@@ -1,0 +1,4 @@
+source:  https://www.freertos.org (FreeRTOSv202604.01-LTS.zip)
+version: FreeRTOS Kernel V11.3.1 (LTS 202604.01)
+port:    portable/GCC/ARM_CM33_NTZ/non_secure + portable/MemMang/heap_4.c
+date:    2026-12-04

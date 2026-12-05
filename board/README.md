@@ -46,29 +46,31 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
 ### 3.2 当前板级文件布局
 
 - `board/config/stm32h5xx_hal_conf.h`：纯净 HAL 配置（`HSE_VALUE = 25000000UL`）
+- `board/config/FreeRTOSConfig.h`：FreeRTOS 内核配置（`#include "stm32h5xx.h"` 提供 `__NVIC_PRIO_BITS` 与 `SystemCoreClock`，`heap_4` 堆 256 KB）
 - `board/include/board.h`：对 `app/` 暴露的统一接口（不含 HAL 头）
-- `board/src/board_handles.h`：板级内部私有外设句柄声明（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`）
-- `board/src/board.c`、`bsp_led.c`、`stm32h5xx_it.c`、`stm32h5xx_hal_msp.c`、`system_stm32h5xx.c`
+- `board/src/board_handles.h`：板级内部私有外设句柄声明（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`、`htim6`）
+- `board/src/board.c`、`bsp_led.c`、`stm32h5xx_hal_timebase_tim.c`（TIM6 1 kHz HAL 时基）、`stm32h5xx_it.c`、`stm32h5xx_hal_msp.c`、`system_stm32h5xx.c`
 - `board/lcd/`：SPI2 LCD 与绘图/字库
 - `board/uart/`：USART2/UART4 + GPDMA1 + `rt_kprintf` + `syscalls.c`
 
-### 3.3 下一步 P3：FreeRTOS 移植清单（待开始）
+### 3.3 P3：FreeRTOS 移植清单（编译已通过，待实板验证）
 
-1. **放入源码（`third_party/FreeRTOS-Kernel/`）并更新 `third_party/CMakeLists.txt`**：
-   - 添加 `VERSION` 文件记录来源与版本号；
-   - 在 `third_party/CMakeLists.txt` 新增 `freertos` 静态库（`PRIVATE -w`），STM32H563（TrustZone 关闭）使用移植层 `portable/GCC/ARM_CM33_NTZ/non_secure/` 与内存管理 `portable/MemMang/heap_4.c`；
-   - `target_include_directories(freertos SYSTEM PUBLIC ... "${PROJECT_SOURCE_DIR}/board/config")`。
+1. **放入源码（`third_party/freertos/`）并更新 `third_party/CMakeLists.txt`**：
+   - [x] 放入 FreeRTOSv202604.01-LTS（Kernel V11.3.1）并添加 `third_party/freertos/VERSION`；
+   - [x] 在 `third_party/CMakeLists.txt` 新增独立 `freertos` 静态库（`PRIVATE -w`），使用 `portable/GCC/ARM_CM33_NTZ/non_secure/` 与 `portable/MemMang/heap_4.c`，并由 `board/CMakeLists.txt` 链接；
+   - [x] `target_include_directories(freertos SYSTEM PUBLIC ... "${PROJECT_SOURCE_DIR}/board/config")`，并以 `SYSTEM PRIVATE` 仅引入 CMSIS 头文件（不拉入 HAL）。
 2. **新增 `board/config/FreeRTOSConfig.h`**：
-   - `configCPU_CLOCK_HZ = 240000000UL`（或 `SystemCoreClock`）；
-   - `configENABLE_FPU = 1`、`configENABLE_MPU = 0`、`configENABLE_TRUSTZONE = 0`、`configRUN_FREERTOS_SECURE_ONLY = 0`；
-   - `configPRIO_BITS = 4`、`configLIBRARY_LOWEST_INTERRUPT_PRIORITY = 15`、`configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY = 5`（与当前 USART2/UART4/GPDMA1 的 NVIC 优先级 `5` 对齐）；
-   - 映射 `vPortSVCHandler` / `xPortPendSVHandler` / `xPortSysTickHandler`。
+   - [x] 通过 `#if !defined(__ASSEMBLER__)` 引入 `stm32h5xx.h`，直接使用 `__NVIC_PRIO_BITS` 与 `configCPU_CLOCK_HZ = SystemCoreClock`（240 MHz）；
+   - [x] `configENABLE_FPU = 1`、`configENABLE_MPU = 0`、`configENABLE_TRUSTZONE = 0`、`configRUN_FREERTOS_SECURE_ONLY = 1`（STM32H5 TZEN=0）；
+   - [x] `configLIBRARY_LOWEST_INTERRUPT_PRIORITY = 15`、`configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY = 5`（与 USART2/UART4/GPDMA1 的 NVIC 优先级 `5` 对齐）；
+   - [x] `ARM_CM33_NTZ/non_secure` 移植层已直接实现 `SVC_Handler` / `PendSV_Handler` / `SysTick_Handler`，无需宏映射。
 3. **迁移 HAL 时基到 TIM6（避免与 FreeRTOS SysTick 冲突）**：
-   - 从 HAL 复制 `Src/stm32h5xx_hal_timebase_tim_template.c` 到 `board/src/stm32h5xx_hal_timebase_tim.c`，改用 **TIM6**（1 kHz，中断优先级设为最低 15）；
-   - 在 `board/src/board_handles.h` 声明 `extern TIM_HandleTypeDef htim6;`；
-   - 取消 `board/src/stm32h5xx_it.c` 中预留的 `TIM6_IRQHandler` 注释，并去掉与 FreeRTOS 冲突的 `SVC_Handler`、`PendSV_Handler`、`SysTick_Handler` 裸机定义。
+   - [x] 新增 `board/src/stm32h5xx_hal_timebase_tim.c`，使用 **TIM6**（1 kHz，中断优先级最低 15）；
+   - [x] 在 `board/src/board_handles.h` 声明 `extern TIM_HandleTypeDef htim6;`；
+   - [x] 在 `board/src/stm32h5xx_it.c` 启用 `TIM6_IRQHandler`，屏蔽裸机 `SVC_Handler`、`PendSV_Handler`、`SysTick_Handler`。
 4. **验收**：
-   - 在 `app/src/main.c` 创建至少 2 个任务（如 LED 闪烁任务 + 串口打印/LCD 状态任务），`debug` / `release` 编译零警告并在实板验证多任务并发运行；
+   - [x] 在 `app/src/app_freertos.c` 创建双任务（`LedTask` 500 ms + `LogTask` 1000 ms），在 `app/src/main.c` 启动调度器，`debug` / `release` 编译零警告且 `.map` 确认全部中断向量正确链接；
+   - [ ] 烧录至实板验证多任务并发运行；
    - 注意排查 `board_delay()` 在调度器启动前（`HAL_Delay`）与启动后（`vTaskDelay`）的区分，以及 `rt_kprintf` 在多任务下的串口互斥；
    - 注意 LCD 汉字显示使用标准 C 库堆（链接脚本 `_Min_Heap_Size = 0x2000`），与 FreeRTOS `heap_4.c` 独立；多任务下若并发调用 LCD 汉字绘制需加锁保护（或后续由 LVGL 统一管理）。
 

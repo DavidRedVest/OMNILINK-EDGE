@@ -31,4 +31,4 @@ target_compile_options(board PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${PROJECT_WARNINGS}>
 )
 
-target_link_libraries(board PUBLIC stm32_hal)
+target_link_libraries(board PUBLIC stm32_hal freertos)
