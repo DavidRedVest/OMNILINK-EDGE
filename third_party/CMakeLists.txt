@@ -4,7 +4,7 @@
 set(CMSIS_CORE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/cmsis-core")
 set(CMSIS_DEVICE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmsis-device-h5")
 set(HAL_DIR          "${CMAKE_CURRENT_SOURCE_DIR}/stm32h5xx-hal-driver")
-set(FREERTOS_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/freertos")
+set(FREERTOS_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/freertos/kernel")
 
 # =============================================================================
 # 1. STM32 HAL 静态库
