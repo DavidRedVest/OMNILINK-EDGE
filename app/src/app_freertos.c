@@ -23,6 +23,20 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 
 void MX_FREERTOS_Init(void)
 {
+    /*1.在创建任务前统一初始化串口设备
+     * 创建 StreamBUffer/信号量/互斥锁 并启动DMA接收
+    */
+    PDev_Mgmt pUart2 = GetUARTDevice("uart2");
+    PDev_Mgmt pUart4 = GetUARTDevice("uart4");
+    if (!pUart2 || pUart2->Init(pUart2, 115200, 'N', 8, 1) != 0)
+    {
+        Error_Handler();
+    }
+    if (!pUart4 || pUart4->Init(pUart4, 115200, 'N', 8, 1) != 0)
+    {
+        Error_Handler();
+    }
+
     xTaskCreate(
         StartDefaultTask,
         "LedTask",
@@ -43,7 +57,7 @@ void MX_FREERTOS_Init(void)
         CH1_UART2_TxTaskFunction,
         "ch1_uart2_tx_task",
         512,
-        NULL,
+        pUart2,
         tskIDLE_PRIORITY +2,
         NULL);
 
@@ -51,7 +65,7 @@ void MX_FREERTOS_Init(void)
         CH2_UART4_RxTaskFunction,
         "ch2_uart4_rx_task",
         512,
-        NULL,
+        pUart4,
         tskIDLE_PRIORITY +2,
         NULL);
 
@@ -88,9 +102,7 @@ static void StartLogTask(void *argument)
 static void CH1_UART2_TxTaskFunction( void *pvParameters )	
 {	
 		uint8_t c = 0;
-		struct Dev_Mgmt *pdev = GetUARTDevice("uart2");
-		
-		pdev->Init(pdev, 115200, 'N', 8, 1);
+		struct Dev_Mgmt *pdev = (PDev_Mgmt)pvParameters;
 		
 		while (1)
 		{
@@ -108,13 +120,10 @@ static void CH2_UART4_RxTaskFunction( void *pvParameters )
 		char buf[50];
 		int err;
 
-		struct Dev_Mgmt *pdev = GetUARTDevice("uart4");
-
-		pdev->Init(pdev, 115200, 'N', 8, 1);
+		struct Dev_Mgmt *pdev = (PDev_Mgmt)pvParameters;
 				
 		while (1)
 		{
-		
 			/* 接收数据 */
 			err = pdev->RecvByte(pdev, &c, 200);
 			
