@@ -3,8 +3,8 @@
 > 本文档是工程的需求、架构方案与决策记录。每次方案调整都要更新本文档，并在文末「决策记录」或「变更记录」中留痕。
 
 - 创建日期：2026-12-02
-- 最后更新：2026-12-05
-- 状态：实施中 — P1 已实板验证；**P3（FreeRTOSv202604.01-LTS / Kernel V11.3.1 移植）已完成代码集成与 Debug/Release 零警告编译验证，待实板烧录验证**
+- 最后更新：2026-12-09
+- 状态：实施中 — P1 已实板验证；**P3（FreeRTOSv202604.01-LTS + 异步串口驱动 `Dev_Mgmt` / DMA+IDLE+StreamBuffer+TxMutex）已完成代码集成与 Debug/Release 零警告编译验证，待实板烧录验证**
 
 ---
 
@@ -520,6 +520,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | D-38 | 2026-12-04 | 板级内部 HAL 外设句柄（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`）集中声明在私有头文件 `board/src/board_handles.h`，通过 `board/CMakeLists.txt` 的 `PRIVATE` include 仅对 `board/` 内部可见 | 避免塞进 `stm32h5xx_hal_conf.h` 导致每次新增外设触发全部 120+ HAL 文件重编，同时在编译期阻止 `app/` 直接访问 HAL 句柄（R-13） | 已确定 |
 | D-39 | 2026-12-04 | 取消中控内部 Flash 的 `STAGE` 传感器固件暂存区；中控仅转发传感器固件数据，不在本地处理或存储；原空间并入 A/B 槽位（`SLOT_A`、`SLOT_B` 各 960 KB） | 传感器固件不经过中控处理，无需占中控 Flash；扩大 A/B 槽位也能更好容纳后续 LVGL 界面与字库 | 已确定（取代 D-12、D-22） |
 | D-40 | 2026-12-05 | 路径大小写规则：`third_party/` 保留官方包原始大小写（如 `Include`/`Inc`/`Src`、`portable/GCC/ARM_CM33_NTZ`），自研目录全小写；`CMakeLists.txt` 严格按 Git 索引实际大小写书写 | 避免 macOS 大小写不敏感掩盖 Linux/CI 路径报错（R-02/R-63），同时以后升级厂商库可直接解压覆盖无需改名 | 已确定 |
+| D-41 | 2026-12-09 | 串口异步驱动统一采用面向对象 `Dev_Mgmt` 抽象（纳管 USART2/UART4）：TX 为 `txMutex` + `HAL_UART_Transmit_DMA` + `TxCplt` 二值信号量 + 超时 `Abort`；RX 为 `HAL_UARTEx_ReceiveToIdle_DMA`（独立 `old_pos`）+ FreeRTOS `StreamBuffer` 整块搬运 + 轻量错误自恢复 | 兼顾多任务线程安全、零额外 TX 任务栈开销、不定长帧接收与高吞吐，直接作为后续 P6 Modbus RTU/RS485 底层基础 | 已确定 |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -540,3 +541,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-04 | 取消中控 Flash `STAGE` 暂存区，明确传感器固件仅由中控透传/转发、不暂存中控 Flash，A/B 槽位扩大至各 960 KB；同步更新 `CMakeLists.txt` 分区表并记录 D-39 |
 | 2026-12-04 | 补充记录链接脚本 `_Min_Heap_Size` 由 `0x200` 调大至 `0x2000`（8 KB）的原因（支持 LCD 汉字显示），并在 P3 交接清单中备注 C 库堆与 FreeRTOS `heap_4` 的并发注意事项 |
 | 2026-12-05 | 集成 FreeRTOSv202604.01-LTS（Kernel V11.3.1，`ARM_CM33_NTZ/non_secure` + `heap_4.c`，独立静态库 `freertos`）；新增 `board/config/FreeRTOSConfig.h`、迁移 HAL 时基至 TIM6（`board/src/stm32h5xx_hal_timebase_tim.c`）；新增 `app/src/app_freertos.c` 双任务（`LedTask` + `LogTask`）并接入 `main.c`；对齐 `third_party/` 与 `CMakeLists.txt` 的跨平台大小写（D-40）；Debug/Release 零警告编译通过 |
+| 2026-12-09 | 完成 USART2/UART4 异步高效串口驱动（`board/uart/device_manager.h/.c` + `bsp_uart.c`）：抽象 `Dev_Mgmt` 统一接口，实现 TX（`txMutex` + DMA + `TxCplt` 二值信号量 + 超时 `AbortTransmit`）、RX（`HAL_UARTEx_ReceiveToIdle_DMA` + 每串口独立 `old_pos` + 512 B `StreamBuffer` 整块搬运 + `ErrorCallback` 清标志自恢复）及 ISR `portYIELD_FROM_ISR` 立即调度；`board.h` 新增 `board_lcd_draw_string()`，`app_freertos.c` 搭建 `LedTask` + `ch1_uart2_tx_task` + `ch2_uart4_rx_task`（LCD 显示）测试任务；记录 D-41，Debug/Release 零警告编译通过 |

@@ -30,7 +30,7 @@ void board_init(void)
     Draw_Init();
     Draw_Clear(0);
     //test lcd
-    bsp_test_lcd();
+    //bsp_test_lcd();
 
     //uart dma init
     MX_GPDMA1_Init();
@@ -63,6 +63,11 @@ void board_uart2_dma_sendbyte(uint8_t *c)
 void board_uart4_dma_sendbyte(uint8_t *c)
 {
   HAL_UART_Transmit_DMA(&huart4, c, 1);
+}
+
+void board_lcd_draw_string(uint32_t x, uint32_t y, char *str, uint32_t front_color, uint32_t back_color)
+{
+    Draw_String(x, y, str, front_color, back_color);
 }
 
 

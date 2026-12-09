@@ -50,8 +50,8 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
 - `board/include/board.h`：对 `app/` 暴露的统一接口（不含 HAL 头）
 - `board/src/board_handles.h`：板级内部私有外设句柄声明（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`、`htim6`）
 - `board/src/board.c`、`bsp_led.c`、`stm32h5xx_hal_timebase_tim.c`（TIM6 1 kHz HAL 时基）、`stm32h5xx_it.c`、`stm32h5xx_hal_msp.c`、`system_stm32h5xx.c`
-- `board/lcd/`：SPI2 LCD 与绘图/字库
-- `board/uart/`：USART2/UART4 + GPDMA1 + `rt_kprintf` + `syscalls.c`
+- `board/lcd/`：SPI2 LCD 与绘图/字库（对外在 `board.h` 提供 `board_lcd_draw_string()`）
+- `board/uart/`：USART2/UART4 + GPDMA1 + `device_manager.h/.c`（`Dev_Mgmt` 统一串口设备接口，TX：`txMutex` + DMA + `TxCplt` 二值信号量 + 超时 `Abort`；RX：`ReceiveToIdle_DMA` + `StreamBuffer` 整块搬运 + 错误自恢复）+ `rt_kprintf` + `syscalls.c`
 
 ### 3.3 P3：FreeRTOS 移植清单（编译已通过，待实板验证）
 
@@ -68,10 +68,14 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
    - [x] 新增 `board/src/stm32h5xx_hal_timebase_tim.c`，使用 **TIM6**（1 kHz，中断优先级最低 15）；
    - [x] 在 `board/src/board_handles.h` 声明 `extern TIM_HandleTypeDef htim6;`；
    - [x] 在 `board/src/stm32h5xx_it.c` 启用 `TIM6_IRQHandler`，屏蔽裸机 `SVC_Handler`、`PendSV_Handler`、`SysTick_Handler`。
-4. **验收**：
-   - [x] 在 `app/src/app_freertos.c` 创建双任务（`LedTask` 500 ms + `LogTask` 1000 ms），在 `app/src/main.c` 启动调度器，`debug` / `release` 编译零警告且 `.map` 确认全部中断向量正确链接；
-   - [ ] 烧录至实板验证多任务并发运行；
-   - 注意排查 `board_delay()` 在调度器启动前（`HAL_Delay`）与启动后（`vTaskDelay`）的区分，以及 `rt_kprintf` 在多任务下的串口互斥；
+4. **异步串口驱动（`Dev_Mgmt` + DMA + IDLE + `StreamBuffer`）**：
+   - [x] 新增 `board/uart/device_manager.h/.c`，以 `Dev_Mgmt` 统一封装 `uart2` / `uart4`；
+   - [x] TX 采用 `txMutex` + `HAL_UART_Transmit_DMA` + `TxCplt` 二值信号量 + 超时 `HAL_UART_AbortTransmit`；
+   - [x] RX 采用 `HAL_UARTEx_ReceiveToIdle_DMA` + 每串口独立 `old_pos` + 512 B FreeRTOS `StreamBuffer` 整块搬运 + `HAL_UART_ErrorCallback` 轻量清标志重启接收；所有 ISR 回调补全 `portYIELD_FROM_ISR`。
+5. **验收**：
+   - [x] 在 `app/src/app_freertos.c` 创建 `LedTask`（500 ms）+ `ch1_uart2_tx_task`（512 words）+ `ch2_uart4_rx_task`（512 words，收包后 LCD 显示），`debug` / `release` 编译零警告且 `.map` 确认全部中断向量正确链接；
+   - [ ] 烧录至实板验证多任务与 USART2/UART4 收发并发运行；
+   - 注意排查 `board_delay()` 在调度器启动前（`HAL_Delay`）与启动后（`vTaskDelay`）的区分，以及后续恢复 `rt_kprintf` 时接回 `myputstr`（调度器前轮询、启动后走异步发送）；
    - 注意 LCD 汉字显示使用标准 C 库堆（链接脚本 `_Min_Heap_Size = 0x2000`），与 FreeRTOS `heap_4.c` 独立；多任务下若并发调用 LCD 汉字绘制需加锁保护（或后续由 LVGL 统一管理）。
 
 ## 4. 编译与烧录

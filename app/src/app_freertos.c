@@ -1,9 +1,15 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "board.h"
+#include "device_manager.h"
+#include <string.h>
+#include <stdio.h>
 
 static void StartDefaultTask(void *argument);
-static void StartLogTask(void *argument);
+//static void StartLogTask(void *argument);
+
+static void CH1_UART2_TxTaskFunction( void *pvParameters );
+static void CH2_UART4_RxTaskFunction( void *pvParameters );
 
 /* 栈溢出检测钩子函数 */
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
@@ -20,18 +26,35 @@ void MX_FREERTOS_Init(void)
     xTaskCreate(
         StartDefaultTask,
         "LedTask",
-        256,
+        200,
         NULL,
         tskIDLE_PRIORITY + 2,
         NULL);
-
+#if 0
     xTaskCreate(
         StartLogTask,
         "LogTask",
-        512,
+        200,
         NULL,
         tskIDLE_PRIORITY + 1,
         NULL);
+#endif
+    xTaskCreate(
+        CH1_UART2_TxTaskFunction,
+        "ch1_uart2_tx_task",
+        512,
+        NULL,
+        tskIDLE_PRIORITY +2,
+        NULL);
+
+    xTaskCreate(
+        CH2_UART4_RxTaskFunction,
+        "ch2_uart4_rx_task",
+        512,
+        NULL,
+        tskIDLE_PRIORITY +2,
+        NULL);
+
 }
 
 static void StartDefaultTask(void *argument)
@@ -43,9 +66,10 @@ static void StartDefaultTask(void *argument)
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
-
+#if 0
 static void StartLogTask(void *argument)
 {
+
     uint8_t c = 0;
     float sum = 3.141592654f;
     (void)argument;
@@ -57,4 +81,52 @@ static void StartLogTask(void *argument)
         c++;
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+
+}
+#endif
+
+static void CH1_UART2_TxTaskFunction( void *pvParameters )	
+{	
+		uint8_t c = 0;
+		struct Dev_Mgmt *pdev = GetUARTDevice("uart2");
+		
+		pdev->Init(pdev, 115200, 'N', 8, 1);
+		
+		while (1)
+		{
+			/* send data */
+			pdev->Send(pdev, &c, 1, 100);
+			vTaskDelay(500);
+			c++;
+		}
+}
+
+static void CH2_UART4_RxTaskFunction( void *pvParameters )	
+{
+		uint8_t c = 0;
+		int cnt = 0;
+		char buf[50];
+		int err;
+
+		struct Dev_Mgmt *pdev = GetUARTDevice("uart4");
+
+		pdev->Init(pdev, 115200, 'N', 8, 1);
+				
+		while (1)
+		{
+		
+			/* 接收数据 */
+			err = pdev->RecvByte(pdev, &c, 200);
+			
+			if (err == 0)		
+			{
+				//sprintf(buf, "Recv : 0x%02x, Cnt : %d", c, cnt++);
+                snprintf(buf, sizeof(buf), "Recv : 0x%02x, Cnt : %d", c, cnt++);
+				board_lcd_draw_string(0, 0, buf, 0x0000ff00, 0);
+			}
+			else
+			{
+				//HAL_UART_DMAStop(&huart4);
+			}
+		}
 }
