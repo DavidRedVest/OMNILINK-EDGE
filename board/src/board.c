@@ -11,6 +11,12 @@
 #include "gpdma.h"
 #include "board_handles.h" 
 
+#include "FreeRTOS.h"
+#include "task.h"
+#include "semphr.h"
+
+static SemaphoreHandle_t s_lcd_mutex = NULL;
+
 static void SystemClock_Config(void);
 
 void board_init(void)
@@ -36,6 +42,11 @@ void board_init(void)
     MX_GPDMA1_Init();
     MX_USART2_UART_Init();
     MX_UART4_Init();
+
+    /* 必须在所有 HAL 外设初始化完成后再创建 FreeRTOS 对象：
+     * 调度器启动前调用 FreeRTOS API 会将 BASEPRI 置为 MAX_SYSCALL 优先级，
+     * 会屏蔽低优先级的 TIM6 HAL 时基中断，直到 vTaskStartScheduler() 启动。 */
+    s_lcd_mutex = xSemaphoreCreateMutex();
 }
 
 void board_delay(uint32_t time_ms)
@@ -65,9 +76,25 @@ void board_uart4_dma_sendbyte(uint8_t *c)
   HAL_UART_Transmit_DMA(&huart4, c, 1);
 }
 
-void board_lcd_draw_string(uint32_t x, uint32_t y, char *str, uint32_t front_color, uint32_t back_color)
+static void lcd_lock(void)
 {
-    Draw_String(x, y, str, front_color, back_color);
+    if (s_lcd_mutex && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        xSemaphoreTake(s_lcd_mutex, portMAX_DELAY);
+    }
+}
+
+static void lcd_unlock(void)
+{
+    if (s_lcd_mutex && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        xSemaphoreGive(s_lcd_mutex);
+    }
+}
+
+void board_lcd_draw_string(uint32_t x, uint32_t y, const char *str, uint32_t front_color, uint32_t back_color)
+{
+    lcd_lock();
+    Draw_String(x, y, (char *)str, front_color, back_color);
+    lcd_unlock();
 }
 
 

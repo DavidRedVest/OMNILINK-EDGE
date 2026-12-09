@@ -35,20 +35,11 @@
 #include "picture.h"
 #include "spi_lcd.h"
 
-#ifdef FERRRTOS_FLAG
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
-#include "semphr.h"
-#endif
 
 extern const unsigned char fontdata_8x16[];
 
 static uint32_t g_lcd_width, g_lcd_height;
 
-#ifdef FERRRTOS_FLAG
-static SemaphoreHandle_t g_spi_lcd_lock;
-#endif
 
 
 /**********************************************************************
@@ -90,10 +81,6 @@ static uint16_t RGB888_To_LCDRGB565(uint32_t dwColor)
  ***********************************************************************/
 void Draw_Init(void)
 {
-#ifdef FERRRTOS_FLAG
-	/* 创建mutex */
-	g_spi_lcd_lock = xSemaphoreCreateMutex();
-#endif
     LCD_GetInfo(&g_lcd_width, &g_lcd_height);
 }
 
@@ -133,10 +120,6 @@ void Draw_Clear(uint32_t dwColor)
  ***********************************************************************/
 static void Draw_Region(uint32_t x, uint32_t y, P_BitMap ptBitMap)
 { 
-#ifdef FERRRTOS_FLAG
-	/* 获得mutex */
-	xSemaphoreTake(g_spi_lcd_lock, portMAX_DELAY);
-#endif
     /* 设置要显示的区域 */
     LCD_SetWindows(x, y, x + ptBitMap->width - 1, y + ptBitMap->height - 1);
 
@@ -145,10 +128,6 @@ static void Draw_Region(uint32_t x, uint32_t y, P_BitMap ptBitMap)
     
     /* 发送数据 */
     LCD_WriteDatas(ptBitMap->datas, ptBitMap->height * ptBitMap->width * 2);
-#ifdef FERRRTOS_FLAG
-	/* 释放mutex */
-    xSemaphoreGive(g_spi_lcd_lock);    
-#endif
 }
 
 /**********************************************************************
