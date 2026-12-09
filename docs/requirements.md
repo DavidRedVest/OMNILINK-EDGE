@@ -4,7 +4,7 @@
 
 - 创建日期：2026-12-02
 - 最后更新：2026-12-09
-- 状态：实施中 — P1 已实板验证；**P3（FreeRTOSv202604.01-LTS + 异步串口驱动 `Dev_Mgmt` / DMA+IDLE+StreamBuffer+TxMutex）已完成代码集成与 Debug/Release 零警告编译验证，待实板烧录验证**
+- 状态：实施中 — P1 已实板验证；P3（FreeRTOSv202604.01-LTS + 异步串口驱动 `Dev_Mgmt` / DMA+IDLE+StreamBuffer + LCD 门面互斥锁）已完成代码集成与编译验证（`ccb73a7`）；**下一步提前进入 USBX（USB CDC ACM on FreeRTOS）移植（交接清单见 `board/README.md` 第 3.4 节）**
 
 ---
 
@@ -150,11 +150,11 @@ OMNILINK-EDGE/
 │   ├── toolchain.cmake              # 通用 arm-none-eabi-gcc 工具链（不含 CPU 参数）
 │   └── firmware.cmake               # add_firmware()：.ld/bin/hex/size/map/flash
 ├── third_party/                     # 只读厂商代码；每个目录附 VERSION 文件
-│   ├── CMakeLists.txt               # 定义 stm32_hal、freertos（后续加 threadx / usbx）
+│   ├── CMakeLists.txt               # 定义 stm32_hal、freertos（下一步加 usbx，后续可选 threadx）
 │   ├── cmsis-core/
 │   ├── cmsis-device-h5/
 │   ├── stm32h5xx-hal-driver/
-│   └── freertos/                    # FreeRTOSv202604.01-LTS（Kernel V11.3.1，ARM_CM33_NTZ + heap_4）
+│   └── freertos/kernel/             # FreeRTOSv202604.01-LTS（Kernel V11.3.1，ARM_CM33_NTZ + heap_4）
 ├── board/                           # 板级代码（时钟、中断、MSP、外设 BSP）
 │   ├── CMakeLists.txt               # 定义 board OBJECT 库
 │   ├── config/                      # stm32h5xx_hal_conf.h、FreeRTOSConfig.h（后续 ux_user.h）
@@ -444,11 +444,11 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 |---|---|---|---|
 | P1 | 扁平标准 `CMakeLists.txt` 模板重构、240 MHz/USB 48 MHz 时钟、LED、SPI2 LCD、USART2/UART4 GPDMA、`rt_kprintf` + `syscalls.c` | Debug/Release 零警告编译通过，实板烧录与外设验证通过 | **已完成**（`bc1aa48`） |
 | P2 | （移到传感器仓库）复制本仓库模板，加入 F0 系列和传感器板 | 传感器仓库独立完成编译、烧录 | 延后（传感器独立仓库） |
-| P3 | 中控接入 FreeRTOS（Cortex-M33 NTZ 移植层 + TIM6 HAL 时基 + 多任务验证，清单见 `board/README.md` 第 3.3 节） | 多任务正常运行（如 LED + 打印/LCD 任务） | **进行中（编译通过，待实板验证）** |
+| P3 | 中控接入 FreeRTOS（Cortex-M33 NTZ 移植层 + TIM6 HAL 时基 + 异步 DMA 串口 + LCD 门面锁，清单见 `board/README.md` 第 3.3 节） | 多任务正常运行（LED + USART2/UART4 收发 + LCD 显示） | **已完成**（`ccb73a7`） |
 | P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 | 未开始 |
 | P5 | bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动 | 未开始 |
 | P6 | 自研 Modbus 协议栈、RS485 驱动 | 中控与传感器能正常读写寄存器 | 未开始 |
-| P7 | USB CDC（USBX + FreeRTOS）、中控自身升级 | 上位机下发后完成 A/B 切换；升级中断电测试通过 | 未开始 |
+| P7 | USB CDC（USBX + FreeRTOS）、中控自身升级（**先提前开展 USBX 移植，交接清单见 `board/README.md` 第 3.4 节**） | USB CDC 枚举收发正常；上位机下发后完成 A/B 切换；升级中断电测试通过 | **下一步（提前启动 USBX 移植）** |
 | P8 | 传感器固件转发与升级、类型检查、总线扫描 | 上位机经中控按 ID 升级传感器 | 未开始 |
 | P9 | （待定）迁移到 ThreadX | 是否迁移、何时迁移后续再定 | 待定 |
 
@@ -542,3 +542,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-04 | 补充记录链接脚本 `_Min_Heap_Size` 由 `0x200` 调大至 `0x2000`（8 KB）的原因（支持 LCD 汉字显示），并在 P3 交接清单中备注 C 库堆与 FreeRTOS `heap_4` 的并发注意事项 |
 | 2026-12-05 | 集成 FreeRTOSv202604.01-LTS（Kernel V11.3.1，`ARM_CM33_NTZ/non_secure` + `heap_4.c`，独立静态库 `freertos`）；新增 `board/config/FreeRTOSConfig.h`、迁移 HAL 时基至 TIM6（`board/src/stm32h5xx_hal_timebase_tim.c`）；新增 `app/src/app_freertos.c` 双任务（`LedTask` + `LogTask`）并接入 `main.c`；对齐 `third_party/` 与 `CMakeLists.txt` 的跨平台大小写（D-40）；Debug/Release 零警告编译通过 |
 | 2026-12-09 | 完成 USART2/UART4 异步高效串口驱动（`board/uart/device_manager.h/.c` + `bsp_uart.c`）：抽象 `Dev_Mgmt` 统一接口，实现 TX（`txMutex` + DMA + `TxCplt` 二值信号量 + 超时 `AbortTransmit`）、RX（`HAL_UARTEx_ReceiveToIdle_DMA` + 每串口独立 `old_pos` + 512 B `StreamBuffer` 整块搬运 + `ErrorCallback` 清标志自恢复）及 ISR `portYIELD_FROM_ISR` 立即调度；`board.h` 新增 `board_lcd_draw_string()`，`app_freertos.c` 搭建 `LedTask` + `ch1_uart2_tx_task` + `ch2_uart4_rx_task`（LCD 显示）测试任务；记录 D-41，Debug/Release 零警告编译通过 |
+| 2026-12-09 | 将 LCD FreeRTOS 互斥锁上移至 `board/src/board.c` 门面层（`s_lcd_mutex` 在 `board_init()` 末尾创建），`board/lcd/draw.c` 保持纯裸机无 RTOS 依赖（`5066c03`）；将 `uart2/uart4` 的 `Init()` 统一前移至 `MX_FREERTOS_Init()` 并通过 `pvParameters` 传入任务（`ccb73a7`）；整理并补充下一步 USBX（USB CDC ACM on FreeRTOS）移植交接清单 |

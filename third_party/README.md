@@ -20,7 +20,7 @@ CMake 按下列路径查找文件，缺少时会在配置阶段报错并给出�
 | `cmsis-core/` | CMSIS Core 的 `Include/` 整个目录（CMSIS 5 或 6 均可） | ARM `CMSIS_6` 仓库的 `CMSIS/Core/Include/`，或 STM32CubeH5 包中的 `Drivers/CMSIS/Include/` | `cmsis-core/Include/cmsis_compiler.h` |
 | `cmsis-device-h5/` | STM32H5 器件文件：`Include/`、`Source/` | `STMicroelectronics/cmsis-device-h5` 仓库，或 STM32CubeH5 包中的 `Drivers/CMSIS/Device/ST/STM32H5xx/` | `cmsis-device-h5/Include/stm32h5xx.h` |
 | `stm32h5xx-hal-driver/` | HAL 驱动：`Inc/`、`Src/` | `STMicroelectronics/stm32h5xx-hal-driver` 仓库，或 STM32CubeH5 包中的 `Drivers/STM32H5xx_HAL_Driver/` | `stm32h5xx-hal-driver/Inc/stm32h5xx_hal.h` |
-| `freertos/` | FreeRTOS 内核：`*.c`、`include/`、`portable/GCC/ARM_CM33_NTZ/non_secure/`、`portable/MemMang/heap_4.c` | FreeRTOS LTS 官方发布包（`FreeRTOSv202604.01-LTS.zip` / Kernel V11.3.1） | `freertos/include/FreeRTOS.h` |
+| `freertos/kernel/` | FreeRTOS 内核：`*.c`、`include/`、`portable/GCC/ARM_CM33_NTZ/non_secure/`、`portable/MemMang/heap_4.c` | FreeRTOS LTS 官方发布包（`FreeRTOSv202604.01-LTS.zip` / Kernel V11.3.1） | `freertos/kernel/include/FreeRTOS.h` |
 
 > **CMSIS Core 的头文件互相包含，不能随意挑选。** STM32H563 需要的最小集合是 5 个文件：`cmsis_compiler.h`、`cmsis_gcc.h`、`cmsis_version.h`、`core_cm33.h`、`mpu_armv8.h`（D-36）。
 > `stm32h563xx.h` 包含的是 `core_cm33.h`；`core_cm33.h` 在芯片带 MPU 时包含 `mpu_armv8.h`（不是 `mpu_armv7.h`）。`core_armv8mml.h`、`mpu_armv7.h`、`tz_context.h` 都用不到。
@@ -41,12 +41,13 @@ third_party/
 │   ├── Src/
 │   └── VERSION
 └── freertos/
-    ├── include/
-    ├── portable/
-    │   ├── GCC/ARM_CM33_NTZ/non_secure/
-    │   └── MemMang/heap_4.c
-    ├── *.c
-    └── VERSION
+    ├── VERSION
+    └── kernel/
+        ├── include/
+        ├── portable/
+        │   ├── GCC/ARM_CM33_NTZ/non_secure/
+        │   └── MemMang/heap_4.c
+        └── *.c
 ```
 
-后续阶段加入：`usbx/`（P7）。
+下一步加入：`usbx/`（USB CDC ACM on FreeRTOS，见 `board/README.md` 第 3.4 节）。
