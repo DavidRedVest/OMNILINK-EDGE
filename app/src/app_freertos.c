@@ -12,6 +12,7 @@ static void CH1_UART2_TxTaskFunction(void *pvParameters);
 static void CH2_UART4_RxTaskFunction(void *pvParameters);
 
 static void USBX_Core_Task(void *argument);
+static void USB_Loopback_Task(void *pvParameters);
 
 /* 栈溢出检测钩子函数 */
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
@@ -81,6 +82,14 @@ void MX_FREERTOS_Init(void)
         "USBX_Core_Task",
         512,
         NULL,
+        tskIDLE_PRIORITY + 3,
+        NULL);
+
+    xTaskCreate(
+        USB_Loopback_Task,
+        "usb_loopback_task",
+        512,
+        pUsb,
         tskIDLE_PRIORITY + 2,
         NULL);
 }
@@ -165,5 +174,46 @@ static void USBX_Core_Task(void *argument)
     {
         board_usb_tasks_run();
         vTaskDelay(pdMS_TO_TICKS(1)); // 1~5ms 皆可
+    }
+}
+
+static void USB_Loopback_Task(void *pvParameters)
+{
+    PDev_Mgmt pdev = (PDev_Mgmt)pvParameters;
+    uint8_t buf[256];
+    uint32_t total_rx = 0;
+    uint32_t total_err = 0;
+    char lcd_line[48];
+
+    while (1)
+    {
+        uint8_t b = 0;
+        /* 阻塞等待本批首字节 */
+        if (pdev->RecvByte(pdev, &b, 500) != 0)
+        {
+            continue;
+        }
+
+        uint32_t len = 0;
+        buf[len++] = b;
+
+        /* 非阻塞合并 StreamBuffer 中已就绪字节，兼顾单字节回显与大包吞吐 */
+        while ((len < sizeof(buf)) && (pdev->RecvByte(pdev, &b, 0) == 0))
+        {
+            buf[len++] = b;
+        }
+
+        if (pdev->Send(pdev, buf, len, 1000) == 0)
+        {
+            total_rx += len;
+        }
+        else
+        {
+            total_err++;
+        }
+
+        snprintf(lcd_line, sizeof(lcd_line), "USB RX:%lu E:%lu   ",
+                 (unsigned long)total_rx, (unsigned long)total_err);
+        board_lcd_draw_string(0, 24, lcd_line, 0x0000ffff, 0);
     }
 }

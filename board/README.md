@@ -79,7 +79,7 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
    - [x] `app/src/app_freertos.c` 运行 `LedTask`（500 ms）+ `ch1_uart2_tx_task`（512 words）+ `ch2_uart4_rx_task`（512 words，收包后 LCD 显示），`debug` / `release` 编译零警告；
    - 备忘：SWD 烧录请保证 5 线完整（`VTref + SWDIO + SWCLK + GND + NRST`）；后续恢复 `rt_kprintf` 时需接回 `myputstr`（调度器前轮询、启动后走异步发送）。
 
-### 3.4 P7 前置：USBX（USB CDC ACM on FreeRTOS `UX_STANDALONE`）移植状态（枚举已验证，2026-12-12）
+### 3.4 P7 前置：USBX（USB CDC ACM on FreeRTOS `UX_STANDALONE`）移植（已完成实板验收，2026-12-12）
 
 **架构要点**：采用官方 USBX **`UX_STANDALONE` + `UX_DEVICE_SIDE_ONLY`** 模式在 FreeRTOS 任务（`USBX_Core_Task`，1 ms 周期）中通过 `board_usb_tasks_run()` 驱动协议栈，无需自研 ThreadX-to-FreeRTOS OSAL 模拟层；仅提供 `_ux_utility_time_get()`（`HAL_GetTick()`，配合 `UX_PERIODIC_RATE = 1000`）与 `_ux_utility_interrupt_disable/restore()`（`PRIMASK`）3 个底层钩子，并统一接入 `Dev_Mgmt` 设备抽象（名称 `"usb"`）。
 
@@ -97,7 +97,7 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
 3. **验收标准**：
    - [x] `debug` / `release` 零警告编译通过；
    - [x] 实板插入 Windows（设备管理器端口）与 macOS（`/dev/cu.usbmodemCDC0000000011`）均正常免驱枚举出 USB CDC 虚拟串口；
-   - [ ] 完成上位机 ↔ 中控的 CDC 收发回环与连续大包压力测试（为后续 P7 Modbus RTU over USB CDC 升级打底）。
+   - [x] 完成上位机 ↔ 中控的 CDC 收发回环与连续大包压力测试（`USB_Loopback_Task` 实板验证通过，为后续 P7 Modbus RTU over USB CDC 升级打底）。
 
 ## 4. 编译与烧录
 
