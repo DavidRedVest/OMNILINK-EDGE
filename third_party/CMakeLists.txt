@@ -5,6 +5,7 @@ set(CMSIS_CORE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/cmsis-core")
 set(CMSIS_DEVICE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmsis-device-h5")
 set(HAL_DIR          "${CMAKE_CURRENT_SOURCE_DIR}/stm32h5xx-hal-driver")
 set(FREERTOS_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/freertos/kernel")
+set(USBX_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/usbx")
 
 # =============================================================================
 # 1. STM32 HAL 静态库
@@ -63,7 +64,7 @@ target_include_directories(freertos
         "${FREERTOS_DIR}/include"
         "${FREERTOS_PORT_DIR}"
         "${PROJECT_SOURCE_DIR}/board/config"    # FreeRTOSConfig.h
-    SYSTEM PRIVATE
+    PRIVATE
         "${CMSIS_CORE_DIR}/Include"             # FreeRTOSConfig.h 引用 stm32h5xx.h（仅 CMSIS，不拉入 HAL）
         "${CMSIS_DEVICE_DIR}/Include"
 )
@@ -78,3 +79,46 @@ target_compile_options(freertos
 )
 
 target_link_options(freertos PUBLIC ${MCU_FLAGS})
+
+# =============================================================================
+# 3. USBX 静态库
+# =============================================================================
+set(USBX_COMMON_DIR "${USBX_DIR}/common")
+set(USBX_PORTS_DIR "${USBX_DIR}/ports/cortex_m33/gnu/inc")
+
+file(GLOB USBX_SOURCES CONFIGURE_DEPENDS
+    "${USBX_COMMON_DIR}/core/src/*.c"
+    "${USBX_COMMON_DIR}/usbx_device_classes/src/*.c"
+    "${USBX_COMMON_DIR}/usbx_stm32_device_controllers/*.c"
+)
+
+if(NOT USBX_SOURCES)
+    message(FATAL_ERROR "未找到 USBX 源文件：${USBX_DIR}")
+endif()
+
+
+add_library(usbx STATIC ${USBX_SOURCES})
+
+target_include_directories(usbx
+    SYSTEM PUBLIC
+        "${USBX_COMMON_DIR}/core/inc"
+        "${USBX_COMMON_DIR}/usbx_device_classes/inc"   
+        "${USBX_COMMON_DIR}/usbx_stm32_device_controllers" 
+        "${USBX_PORTS_DIR}" 
+        "${PROJECT_SOURCE_DIR}/board/usb"
+)
+
+target_compile_definitions(usbx PRIVATE
+    ${MCU_DEFINE}
+PUBLIC
+    UX_INCLUDE_USER_DEFINE_FILE
+)
+
+
+target_compile_options(usbx
+    PUBLIC  ${COMMON_COMPILE_OPTIONS}
+    PRIVATE -w                              # 厂商代码不报警告
+)
+
+target_link_options(usbx PUBLIC ${MCU_FLAGS})
+target_link_libraries(usbx PUBLIC stm32_hal)

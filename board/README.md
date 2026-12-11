@@ -47,11 +47,12 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
 
 - `board/config/stm32h5xx_hal_conf.h`：纯净 HAL 配置（`HSE_VALUE = 25000000UL`）
 - `board/config/FreeRTOSConfig.h`：FreeRTOS 内核配置（`#include "stm32h5xx.h"` 提供 `__NVIC_PRIO_BITS` 与 `SystemCoreClock`，`heap_4` 堆 256 KB）
-- `board/include/board.h`：对 `app/` 暴露的统一接口（不含 HAL 头）
-- `board/src/board_handles.h`：板级内部私有外设句柄声明（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`、`htim6`）
-- `board/src/board.c`、`bsp_led.c`、`stm32h5xx_hal_timebase_tim.c`（TIM6 1 kHz HAL 时基）、`stm32h5xx_it.c`、`stm32h5xx_hal_msp.c`、`system_stm32h5xx.c`（`board.c` 末尾创建 `s_lcd_mutex` 保护 `board_lcd_*` 接口，`draw.c` 保持纯裸机零 RTOS 依赖）
+- `board/include/board.h`：对 `app/` 暴露的统一接口（不含 HAL / USBX 头，包含 `board_usb_start()`、`board_usb_tasks_run()`）
+- `board/src/board_handles.h`：板级内部私有外设句柄声明（`hspi2`、`huart2/4`、`handle_GPDMA1_Channel0~3`、`htim6`、`hpcd_USB_DRD_FS`）
+- `board/src/board.c`、`bsp_led.c`、`app_usbx.c`、`stm32h5xx_hal_timebase_tim.c`（TIM6 1 kHz HAL 时基）、`stm32h5xx_it.c`、`stm32h5xx_hal_msp.c`、`system_stm32h5xx.c`（`board.c` 末尾创建 `s_lcd_mutex` 保护 `board_lcd_*` 接口，`draw.c` 保持纯裸机零 RTOS 依赖）
 - `board/lcd/`：SPI2 LCD 与绘图/字库（对外在 `board.h` 提供 `board_lcd_draw_string()`，无 RTOS 耦合）
-- `board/uart/`：USART2/UART4 + GPDMA1 + `device_manager.h/.c`（`Dev_Mgmt` 统一串口设备接口，TX：`txMutex` + DMA + `TxCplt` 二值信号量 + 超时 `Abort`；RX：`ReceiveToIdle_DMA` + `StreamBuffer` 整块搬运 + 错误自恢复）+ `rt_kprintf` + `syscalls.c`
+- `board/uart/`：USART2/UART4 + GPDMA1 + `device_manager.h/.c`（`Dev_Mgmt` 统一串口设备接口，纳管 `uart2` / `uart4` / `usb`）+ `rt_kprintf` + `syscalls.c`
+- `board/usb/`：USBX 配置（`ux_user.h`、`ux_stm32_config.h`）、纯 CDC ACM 描述符（`ux_device_descriptors.h/.c`）、Standalone 钩子与栈初始化（`app_usbx_device.h/.c`）以及 CDC ACM 异步回调驱动（`ux_device_cdc_acm.h/.c`，接入 `Dev_Mgmt g_usbserial_dev`，RX 采用 1024 B `StreamBuffer` 整块搬运，TX 采用 `txMutex` + `s_usbx_lock` + 异步回调信号量 + 超时 `ABORT_PIPE`）
 
 ### 3.3 P3：FreeRTOS + 异步串口移植（已完成，`ccb73a7`）
 
@@ -78,28 +79,24 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
    - [x] `app/src/app_freertos.c` 运行 `LedTask`（500 ms）+ `ch1_uart2_tx_task`（512 words）+ `ch2_uart4_rx_task`（512 words，收包后 LCD 显示），`debug` / `release` 编译零警告；
    - 备忘：SWD 烧录请保证 5 线完整（`VTref + SWDIO + SWCLK + GND + NRST`）；后续恢复 `rt_kprintf` 时需接回 `myputstr`（调度器前轮询、启动后走异步发送）。
 
-### 3.4 下一步：USBX（USB CDC ACM on FreeRTOS）移植交接清单
+### 3.4 P7 前置：USBX（USB CDC ACM on FreeRTOS `UX_STANDALONE`）移植状态（枚举已验证，2026-12-12）
 
-**当前已就绪条件（可直接复用）**：
-- **引脚与外设**：STM32H563 内置 **USB DRD FS** 设备（固定引脚 `PA11 = DM`、`PA12 = DP`，内置 2 KB PMA 专用 RAM，无独立 DMA）；
-- **时钟**：`board/src/board.c` 已配置 `PLL1Q = 48 MHz` 并选择 `RCC_USBCLKSOURCE_PLL1Q`；
-- **HAL 与启动向量**：`board/config/stm32h5xx_hal_conf.h` 已开启 `HAL_PCD_MODULE_ENABLED`；启动文件 `board/startup/startup_stm32h563xx.S` 已包含 `USB_DRD_FS_IRQHandler` 弱符号；
-- **RTOS 内存**：FreeRTOS `heap_4` 当前配置 `256 KB`（640 KB SRAM 中已用约 275 KB，余量充裕）。
+**架构要点**：采用官方 USBX **`UX_STANDALONE` + `UX_DEVICE_SIDE_ONLY`** 模式在 FreeRTOS 任务（`USBX_Core_Task`，1 ms 周期）中通过 `board_usb_tasks_run()` 驱动协议栈，无需自研 ThreadX-to-FreeRTOS OSAL 模拟层；仅提供 `_ux_utility_time_get()`（`HAL_GetTick()`，配合 `UX_PERIODIC_RATE = 1000`）与 `_ux_utility_interrupt_disable/restore()`（`PRIMASK`）3 个底层钩子，并统一接入 `Dev_Mgmt` 设备抽象（名称 `"usb"`）。
 
-**移植待办项**：
-1. **代码审查与源码放置（遵循 R-10、Q-14、D-40）**：
-   - [ ] 审查用户已验证的 USBX + FreeRTOS 适配代码（重点核对信号量/互斥锁/线程/定时器的 FreeRTOS 映射与 ISR 上下文安全性）；
-   - [ ] 官方 USBX 原版源码放入 `third_party/usbx/`（保留原始目录大小写并新增 `VERSION` 文件），在 `third_party/CMakeLists.txt` 新增独立 `usbx` 静态库（`PRIVATE -w`）；
-   - [ ] 用户配置 `ux_user.h` 放入 `board/config/`，USBX-FreeRTOS 适配层与板级 USB 驱动放入 `board/usb/`（仅通过 `board/include/board.h` 向 `app/` 暴露接口，符合 R-13）。
-2. **STM32H563 USB DRD FS 底层初始化**：
-   - [ ] 开启 USB 电源与时钟：`HAL_PWREx_EnableVddUSB()`、`__HAL_RCC_USB_CLK_ENABLE()`；
-   - [ ] 在 `board/src/board_handles.h` 声明 `extern PCD_HandleTypeDef hpcd_USB_DRD_FS;`；
-   - [ ] 在 `board/src/stm32h5xx_it.c` 实现 `USB_DRD_FS_IRQHandler` 调用 `HAL_PCD_IRQHandler(&hpcd_USB_DRD_FS)`，**NVIC 中断优先级设为 `>= 5`**（与 `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY = 5` 对齐，确保回调内可安全调用 FreeRTOS `FromISR` API）；
-   - [ ] 核对 PMA 端点缓冲区分配（EP0 控制 + CDC CMD IN + BULK IN/OUT，总计不超过 2048 B）及 `ux_dcd_stm32` 对 STM32H5 USB DRD FS 的兼容性；
-   - [ ] 注意：**所有 HAL USB 外设初始化必须在 `board_init()` 末尾创建 FreeRTOS 锁之前完成**（避免 `BASEPRI` 屏蔽 TIM6 时基）。
+**已完成与待办项**：
+1. **源码归位与 CMake 集成（遵循 R-10、R-13、R-15、D-40）**：
+   - [x] Eclipse ThreadX USBX v6.5.2.202603 源码放入 `third_party/usbx/` 并附 `VERSION` 文件，在 `third_party/CMakeLists.txt` 新增独立 `usbx` 静态库（`PRIVATE -w`，`PUBLIC UX_INCLUDE_USER_DEFINE_FILE`，链接 `stm32_hal` 保证弱符号回调强覆盖）；
+   - [x] 用户配置（`ux_user.h`、`ux_stm32_config.h`）、纯 CDC ACM 描述符（EP1 `0x01`/`0x81` Bulk + EP2 `0x82` Intr，避免 STM32H5 `CHEPnR.UTYPE` 冲突）、Standalone 钩子与 CDC 驱动放入 `board/usb/`，由 `board/CMakeLists.txt` 编译并受 `${PROJECT_WARNINGS}` 约束；
+   - [x] `board/include/board.h` 对 `app/` 暴露 `board_usb_start()` 与 `board_usb_tasks_run()`，`app/src/app_freertos.c` 不直接引入 USBX 底层头。
+2. **STM32H563 USB DRD FS 底层初始化与驱动加固**：
+   - [x] `board/src/app_usbx.c` 按序开启 `HAL_PWREx_EnableUSBVoltageDetector()`、`HAL_PWREx_EnableVddUSB()`，`HAL_PCD_MspInit()` 复用 `PLL1Q` 48 MHz 时钟、开启 `__HAL_RCC_USB_CLK_ENABLE()` 并配置 `USB_DRD_FS_IRQn` 优先级为 `5`；
+   - [x] 在 `board/src/board_handles.h` 声明 `extern PCD_HandleTypeDef hpcd_USB_DRD_FS;`，在 `board/src/stm32h5xx_it.c` 实现 `USB_DRD_FS_IRQHandler()`；
+   - [x] PMA 缓冲区避开前 64 B 完整 8 端点 BTABLE（`0x00~0x3F`），从 `0x40` 起按 64 B 顺序分配（`0x40 / 0x80 / 0xC0 / 0x100 / 0x140`，总计 384 B / 2048 B）；
+   - [x] `HAL_PCD_Start()` 后移至 `USBX_Core_Task` 启动后调用（调度器与同步对象完全就绪后再拉高 DP）；
+   - [x] `board/usb/ux_device_cdc_acm.c` 升级为 1024 B `StreamBuffer` 整块接收，发送侧补齐 `s_tx_mutex` + `s_usbx_lock` + 异步回调二值信号量 + 超时 `ABORT_PIPE` 与拔线唤醒，接入 `Dev_Mgmt g_usbserial_dev`。
 3. **验收标准**：
-   - [ ] `debug` / `release` 零警告编译通过；
-   - [ ] 实板插入主机后正常枚举出 USB CDC 虚拟串口（免驱）；
+   - [x] `debug` / `release` 零警告编译通过；
+   - [x] 实板插入 Windows（设备管理器端口）与 macOS（`/dev/cu.usbmodemCDC0000000011`）均正常免驱枚举出 USB CDC 虚拟串口；
    - [ ] 完成上位机 ↔ 中控的 CDC 收发回环与连续大包压力测试（为后续 P7 Modbus RTU over USB CDC 升级打底）。
 
 ## 4. 编译与烧录

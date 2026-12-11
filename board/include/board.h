@@ -16,4 +16,7 @@ void board_uart4_dma_sendbyte(uint8_t *c);
 
 void board_lcd_draw_string(uint32_t x, uint32_t y, const char *str, uint32_t front_color, uint32_t back_color);
 
+void board_usb_start(void);
+void board_usb_tasks_run(void);
+
 #endif

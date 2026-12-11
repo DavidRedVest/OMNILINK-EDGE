@@ -3,8 +3,8 @@
 > 本文档是工程的需求、架构方案与决策记录。每次方案调整都要更新本文档，并在文末「决策记录」或「变更记录」中留痕。
 
 - 创建日期：2026-12-02
-- 最后更新：2026-12-09
-- 状态：实施中 — P1 已实板验证；P3（FreeRTOSv202604.01-LTS + 异步串口驱动 `Dev_Mgmt` / DMA+IDLE+StreamBuffer + LCD 门面互斥锁）已完成代码集成与编译验证（`ccb73a7`）；**下一步提前进入 USBX（USB CDC ACM on FreeRTOS）移植（交接清单见 `board/README.md` 第 3.4 节）**
+- 最后更新：2026-12-12
+- 状态：实施中 — P1、P3 已完成；**USBX（USB CDC ACM on FreeRTOS `UX_STANDALONE`）已完成移植、驱动加固与 Windows/macOS 双平台免驱枚举验证**，下一步进行 CDC 收发回环与大包压测（详情见 `board/README.md` 第 3.4 节）
 
 ---
 
@@ -150,18 +150,22 @@ OMNILINK-EDGE/
 │   ├── toolchain.cmake              # 通用 arm-none-eabi-gcc 工具链（不含 CPU 参数）
 │   └── firmware.cmake               # add_firmware()：.ld/bin/hex/size/map/flash
 ├── third_party/                     # 只读厂商代码；每个目录附 VERSION 文件
-│   ├── CMakeLists.txt               # 定义 stm32_hal、freertos（下一步加 usbx，后续可选 threadx）
+│   ├── CMakeLists.txt               # 定义 stm32_hal、freertos、usbx（后续可选 threadx）
 │   ├── cmsis-core/
 │   ├── cmsis-device-h5/
 │   ├── stm32h5xx-hal-driver/
-│   └── freertos/kernel/             # FreeRTOSv202604.01-LTS（Kernel V11.3.1，ARM_CM33_NTZ + heap_4）
+│   ├── freertos/kernel/             # FreeRTOSv202604.01-LTS（Kernel V11.3.1，ARM_CM33_NTZ + heap_4）
+│   └── usbx/                        # Eclipse ThreadX USBX v6.5.2.202603（UX_STANDALONE + Device CDC ACM）
 ├── board/                           # 板级代码（时钟、中断、MSP、外设 BSP）
 │   ├── CMakeLists.txt               # 定义 board OBJECT 库
-│   ├── config/                      # stm32h5xx_hal_conf.h、FreeRTOSConfig.h（后续 ux_user.h）
+│   ├── config/                      # stm32h5xx_hal_conf.h、FreeRTOSConfig.h
 │   ├── linker/                      # 链接脚本模板（分区由 CMake 填入）
 │   ├── startup/
-│   ├── include/                     # board.h、bsp_led.h、stm32h5xx_it.h…
-│   └── src/                         # board.c、bsp_led.c、stm32h5xx_hal_timebase_tim.c、system、it、msp…
+│   ├── include/                     # board.h、bsp_led.h、app_usbx.h、stm32h5xx_it.h…
+│   ├── src/                         # board.c、bsp_led.c、app_usbx.c、timebase_tim、system、it、msp…
+│   ├── lcd/                         # SPI2 LCD 底层与图形/字库
+│   ├── uart/                        # USART2/UART4 GPDMA + Dev_Mgmt + rt_kprintf + syscalls
+│   └── usb/                         # ux_user.h、ux_stm32_config.h、CDC ACM 描述符与异步驱动（Dev_Mgmt）
 ├── app/
 │   ├── CMakeLists.txt
 │   └── src/
@@ -448,7 +452,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | P4 | components（crc、ringbuffer、kvconfig、fwpkg、bootctl）、主机单元测试、CI | CI 通过 | 未开始 |
 | P5 | bootloader（含 RTOS 与快速跳转路径）、分区、A/B 双链接、`factory`、`pkg` | 中控能按 `boot_slot` 从 A、B 启动 | 未开始 |
 | P6 | 自研 Modbus 协议栈、RS485 驱动 | 中控与传感器能正常读写寄存器 | 未开始 |
-| P7 | USB CDC（USBX + FreeRTOS）、中控自身升级（**先提前开展 USBX 移植，交接清单见 `board/README.md` 第 3.4 节**） | USB CDC 枚举收发正常；上位机下发后完成 A/B 切换；升级中断电测试通过 | **下一步（提前启动 USBX 移植）** |
+| P7 | USB CDC（USBX `UX_STANDALONE` + FreeRTOS）、中控自身升级 | USB CDC 枚举收发正常；上位机下发后完成 A/B 切换；升级中断电测试通过 | **进行中（USB CDC 枚举已通过，待完成回环压测与 A/B 升级）** |
 | P8 | 传感器固件转发与升级、类型检查、总线扫描 | 上位机经中控按 ID 升级传感器 | 未开始 |
 | P9 | （待定）迁移到 ThreadX | 是否迁移、何时迁移后续再定 | 待定 |
 
@@ -521,6 +525,7 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | D-39 | 2026-12-04 | 取消中控内部 Flash 的 `STAGE` 传感器固件暂存区；中控仅转发传感器固件数据，不在本地处理或存储；原空间并入 A/B 槽位（`SLOT_A`、`SLOT_B` 各 960 KB） | 传感器固件不经过中控处理，无需占中控 Flash；扩大 A/B 槽位也能更好容纳后续 LVGL 界面与字库 | 已确定（取代 D-12、D-22） |
 | D-40 | 2026-12-05 | 路径大小写规则：`third_party/` 保留官方包原始大小写（如 `Include`/`Inc`/`Src`、`portable/GCC/ARM_CM33_NTZ`），自研目录全小写；`CMakeLists.txt` 严格按 Git 索引实际大小写书写 | 避免 macOS 大小写不敏感掩盖 Linux/CI 路径报错（R-02/R-63），同时以后升级厂商库可直接解压覆盖无需改名 | 已确定 |
 | D-41 | 2026-12-09 | 串口异步驱动统一采用面向对象 `Dev_Mgmt` 抽象（纳管 USART2/UART4）：TX 为 `txMutex` + `HAL_UART_Transmit_DMA` + `TxCplt` 二值信号量 + 超时 `Abort`；RX 为 `HAL_UARTEx_ReceiveToIdle_DMA`（独立 `old_pos`）+ FreeRTOS `StreamBuffer` 整块搬运 + 轻量错误自恢复 | 兼顾多任务线程安全、零额外 TX 任务栈开销、不定长帧接收与高吞吐，直接作为后续 P6 Modbus RTU/RS485 底层基础 | 已确定 |
+| D-42 | 2026-12-12 | USBX 在 FreeRTOS 上采用官方 `UX_STANDALONE` + `UX_DEVICE_SIDE_ONLY` 模式运行（由 `USBX_Core_Task` 1 ms 周期调用 `board_usb_tasks_run()`，提供 `_ux_utility_time_get` 与 `PRIMASK` 关/开中断钩子），CDC ACM 通过 `TRANSMISSION_START` 异步回调 + 1024 B `StreamBuffer` + `txMutex`/`s_usbx_lock` + 超时 `ABORT_PIPE` 接入 `Dev_Mgmt`（`"usb"`） | 免去维护非官方 ThreadX-to-FreeRTOS OSAL 模拟层的复杂度与隐蔽风险，且与串口共用统一 `Dev_Mgmt` 抽象，直接复用至 P7 Modbus RTU over USB CDC | 已确定 |
 | D-31 | 2026-12-02 | A/B 的 app 镜像由同一份源码链接两次得到，不使用位置无关代码 | bin 中含有绝对地址，无法在两个地址上运行；位置无关代码与 HAL、RTOS 配合复杂 | 已确定（对 D-21 的补充说明） |
 
 ## 13. 变更记录
@@ -543,3 +548,4 @@ Release 构建将 `debug` 替换为 `release` 即可；传感器独立仓库使�
 | 2026-12-05 | 集成 FreeRTOSv202604.01-LTS（Kernel V11.3.1，`ARM_CM33_NTZ/non_secure` + `heap_4.c`，独立静态库 `freertos`）；新增 `board/config/FreeRTOSConfig.h`、迁移 HAL 时基至 TIM6（`board/src/stm32h5xx_hal_timebase_tim.c`）；新增 `app/src/app_freertos.c` 双任务（`LedTask` + `LogTask`）并接入 `main.c`；对齐 `third_party/` 与 `CMakeLists.txt` 的跨平台大小写（D-40）；Debug/Release 零警告编译通过 |
 | 2026-12-09 | 完成 USART2/UART4 异步高效串口驱动（`board/uart/device_manager.h/.c` + `bsp_uart.c`）：抽象 `Dev_Mgmt` 统一接口，实现 TX（`txMutex` + DMA + `TxCplt` 二值信号量 + 超时 `AbortTransmit`）、RX（`HAL_UARTEx_ReceiveToIdle_DMA` + 每串口独立 `old_pos` + 512 B `StreamBuffer` 整块搬运 + `ErrorCallback` 清标志自恢复）及 ISR `portYIELD_FROM_ISR` 立即调度；`board.h` 新增 `board_lcd_draw_string()`，`app_freertos.c` 搭建 `LedTask` + `ch1_uart2_tx_task` + `ch2_uart4_rx_task`（LCD 显示）测试任务；记录 D-41，Debug/Release 零警告编译通过 |
 | 2026-12-09 | 将 LCD FreeRTOS 互斥锁上移至 `board/src/board.c` 门面层（`s_lcd_mutex` 在 `board_init()` 末尾创建），`board/lcd/draw.c` 保持纯裸机无 RTOS 依赖（`5066c03`）；将 `uart2/uart4` 的 `Init()` 统一前移至 `MX_FREERTOS_Init()` 并通过 `pvParameters` 传入任务（`ccb73a7`）；整理并补充下一步 USBX（USB CDC ACM on FreeRTOS）移植交接清单 |
+| 2026-12-12 | 完成 USBX v6.5.2.202603（`UX_STANDALONE` + `UX_DEVICE_SIDE_ONLY`）在 FreeRTOS 上的移植与加固：`third_party/CMakeLists.txt` 新增独立 `usbx` 静态库（链接 `stm32_hal`），`board/usb/` 落地纯 CDC ACM 描述符（EP1 Bulk + EP2 Intr，避开 STM32H5 `CHEPnR.UTYPE` 冲突）、Standalone 钩子（`UX_PERIODIC_RATE = 1000`）与 `Dev_Mgmt` 异步驱动（1024 B `StreamBuffer` + `s_tx_mutex`/`s_usbx_lock` + 超时 `ABORT_PIPE` + 拔线唤醒）；`board/src/app_usbx.c` 补齐 VDDUSB 电源使能、PMA `0x40` 起分配与 `USB_DRD_FS_IRQHandler`（优先级 5），通过 `board.h` 暴露 `board_usb_start()`/`board_usb_tasks_run()`（R-13）；记录 D-42；Debug/Release 零警告通过，Windows 与 macOS（`/dev/cu.usbmodemCDC0000000011`）实板免驱枚举验证通过 |
