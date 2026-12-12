@@ -98,6 +98,7 @@ USB FS 需要精确的 48 MHz。H563 的 USB 时钟（`RCC_CCIPR4.USBSEL`）可�
    - [x] `debug` / `release` 零警告编译通过；
    - [x] 实板插入 Windows（设备管理器端口）与 macOS（`/dev/cu.usbmodemCDC0000000011`）均正常免驱枚举出 USB CDC 虚拟串口；
    - [x] 完成上位机 ↔ 中控的 CDC 收发回环与连续大包压力测试（`USB_Loopback_Task` 实板验证通过，为后续 P7 Modbus RTU over USB CDC 升级打底）。
+   - 参考资料：USB 2.0 协议原理、枚举时序、CDC ACM 机制与排障速查表见 `docs/usb_notes.md`。
 
 ## 4. 编译与烧录
 

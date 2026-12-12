@@ -2,7 +2,7 @@
 
 基于 CMake + Arm GNU Toolchain 的跨平台 STM32 固件工程模板（当前为中控 STM32H563，支持 macOS / Linux / Windows）。
 
-需求、架构与决策记录见 [docs/requirements.md](docs/requirements.md)。
+需求、架构与决策记录见 [docs/requirements.md](docs/requirements.md)；USB 2.0 原理与排障参考手册见 [docs/usb_notes.md](docs/usb_notes.md)。
 
 ## 环境
 
@@ -30,14 +30,14 @@ Release 构建将 `debug` 替换为 `release` 即可。
 | `CMakePresets.json` | 统一的 `debug` / `release` 构建预设 |
 | `cmake/toolchain.cmake` | 通用 `arm-none-eabi-gcc` 工具链配置（所有 Cortex-M 芯片共用） |
 | `cmake/firmware.cmake` | `add_firmware()`：从 `.ld.in` 生成链接脚本、编 `.elf`/`.bin`/`.hex`/`.map`、打印大小、生成 J-Link 烧录目标 |
-| `third_party/` | 厂商只读代码（CMSIS、HAL、FreeRTOS，后续 USBX）及 `CMakeLists.txt` |
+| `third_party/` | 厂商只读代码（CMSIS、HAL、FreeRTOS、USBX）及 `CMakeLists.txt` |
 | `board/` | 当前板级硬件抽象：HAL 配置、启动文件、链接脚本模板、时钟、中断、外设 BSP |
 | `app/` | 应用程序源码（只通过 `board.h` 访问硬件） |
 | `bootloader/` | 引导程序（P5 阶段启用） |
 | `components/` | 与硬件无关的纯 C 组件（可主机 `ctest` 单元测试） |
 | `tests/` | 主机单元测试 |
 | `tools/` | J-Link 脚本模板、固件合并/打包 Python 脚本 |
-| `docs/` | 需求与设计文档 |
+| `docs/` | 需求、设计文档与技术参考手册（`requirements.md`、`usb_notes.md`） |
 
 ## 基于此模板新建项目
 
